@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Slang Audio Tool</title>
+  <meta name="description" content="Cut, name, clean, sort and convert audio clips for the Slanguage project.">
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>Slang Audio Tool</h1>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="cut" role="tab">✂️ Cut &amp; Name</button>
+      <button class="tab" data-tab="sort" role="tab">🗂️ Sort &amp; Convert</button>
+      <button class="tab" data-tab="help" role="tab">❓ Help</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ============ SETTINGS (shared) ============ -->
+    <details class="card settings" id="settings" open>
+      <summary>⚙️ Output &amp; clean-up settings</summary>
+      <div class="grid">
+        <label>Sample rate
+          <select id="set-rate">
+            <option value="16000">16 000 Hz (speech recognition)</option>
+            <option value="22050">22 050 Hz (TTS)</option>
+            <option value="24000">24 000 Hz</option>
+            <option value="44100">44 100 Hz (CD)</option>
+            <option value="48000">48 000 Hz</option>
+          </select>
+        </label>
+        <label>Bit depth
+          <select id="set-bits">
+            <option value="16">16-bit PCM</option>
+            <option value="24">24-bit PCM</option>
+          </select>
+        </label>
+        <label>File name pattern
+          <input id="set-template" type="text" value="{name}" spellcheck="false">
+          <small>{name} = sentence, {n} = number, {lang} = language</small>
+        </label>
+        <label class="check"><input id="set-underscores" type="checkbox"> Use _ instead of spaces in file names</label>
+        <label class="check"><input id="set-folders" type="checkbox" checked> Put each language in its own folder</label>
+      </div>
+      <div class="grid">
+        <label class="check"><input id="set-denoise" type="checkbox"> 🔇 Reduce background noise</label>
+        <label>Noise reduction strength <output id="set-strength-out">18 dB</output>
+          <input id="set-strength" type="range" min="6" max="36" step="1" value="18">
+        </label>
+        <label class="check"><input id="set-highpass" type="checkbox" checked> Remove low rumble (below 80 Hz)</label>
+        <label class="check"><input id="set-trim" type="checkbox"> Trim silence at start/end of each clip</label>
+        <label class="check"><input id="set-normalize" type="checkbox" checked> Make volume even (normalise)</label>
+        <label class="check"><input id="set-preview" type="checkbox"> ▶ Play clips with clean-up applied (preview)</label>
+      </div>
+    </details>
+
+    <!-- ============ CUT & NAME ============ -->
+    <section id="tab-cut" class="tabpanel active">
+      <div class="card">
+        <div class="row wrap">
+          <label class="btn primary file-btn">📂 Open long audio
+            <input id="cut-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+          </label>
+          <span id="cut-file-info" class="muted">No file loaded. MP3, WAV, M4A, OGG… all work.</span>
+        </div>
+
+        <div id="cut-editor" hidden>
+          <div class="wave-wrap">
+            <canvas id="wave" height="170"></canvas>
+          </div>
+          <input id="wave-scroll" type="range" min="0" max="1000" value="0" step="1" aria-label="Scroll waveform">
+          <div class="row wrap transport">
+            <button id="btn-play" class="btn primary" title="Space">▶ Play</button>
+            <span id="time" class="time">0:00.00 / 0:00.00</span>
+            <label class="zoom">🔍 <input id="zoom" type="range" min="0" max="1000" value="0" aria-label="Zoom"></label>
+          </div>
+          <div class="row wrap marks">
+            <button id="btn-mark-start" class="btn big" title="S or [">⏺ Start here</button>
+            <button id="btn-mark-end" class="btn big" title="E or ]">⏹ End here &amp; add clip</button>
+            <span id="mark-info" class="muted"></span>
+          </div>
+          <p class="muted small">Tip: listen and tap <b>Start here</b> when a sentence begins and <b>End here</b> when it ends — or drag across the waveform. Drag a clip's edge to adjust it.</p>
+
+          <details class="sub">
+            <summary>⚡ Auto-split on pauses</summary>
+            <div class="grid">
+              <label>Silence level (dB) <input id="split-thr" type="number" value="-40" step="1"></label>
+              <label>Min pause (sec) <input id="split-gap" type="number" value="0.6" step="0.1" min="0.05"></label>
+              <label>Min clip length (sec) <input id="split-min" type="number" value="0.5" step="0.1" min="0.05"></label>
+              <label>Padding (sec) <input id="split-pad" type="number" value="0.15" step="0.05" min="0"></label>
+            </div>
+            <div class="row wrap">
+              <button id="btn-split-auto" class="btn">🎯 Guess silence level</button>
+              <button id="btn-split" class="btn primary">Split now (replaces clips)</button>
+            </div>
+            <p class="muted small">If sentences get merged, raise the silence level (e.g. −35) or shorten the pause. If they get chopped, lower it (e.g. −45) or lengthen the pause.</p>
+          </details>
+
+          <details class="sub">
+            <summary>🔇 Noise sample</summary>
+            <p class="muted small" id="noise-info">Auto: the quietest part of the recording is used as the noise sample.</p>
+            <div class="row wrap">
+              <button id="btn-noise-sel" class="btn">Use selected clip as noise sample</button>
+              <button id="btn-noise-auto" class="btn">Back to auto</button>
+            </div>
+            <p class="muted small">For best results, mark a clip with only background noise (no talking), select it, press the button above, then delete that clip.</p>
+          </details>
+        </div>
+      </div>
+
+      <div class="cols">
+        <div class="card">
+          <h2>📝 Sentences (names)</h2>
+          <p class="muted small">One sentence per line, in the same order they are spoken. Paste from Airtable (copying the cells works) or import the CSV. A second column separated by a tab is used as the language.</p>
+          <textarea id="sentences" rows="8" placeholder="Good morning&#10;How are you?&#10;Thank you"></textarea>
+          <div class="row wrap">
+            <label class="btn file-btn">📄 Import Airtable CSV
+              <input id="csv-file" type="file" accept=".csv,.tsv,.txt,text/csv">
+            </label>
+            <span id="sentence-count" class="muted small"></span>
+          </div>
+          <div id="csv-map" class="grid" hidden>
+            <label>Name column <select id="csv-name-col"></select></label>
+            <label>Language column <select id="csv-lang-col"></select></label>
+            <label class="check"><input id="csv-header" type="checkbox" checked> First row is a header</label>
+            <button id="csv-apply" class="btn primary">Use these columns</button>
+          </div>
+          <label>Default language for new clips
+            <input id="default-lang" type="text" value="tiv" list="lang-list" spellcheck="false">
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>🎧 Clips <span id="seg-count" class="muted small"></span></h2>
+          <div id="seg-panel" class="seg-panel" hidden>
+            <div class="row wrap">
+              <strong id="seg-title">Clip</strong>
+              <button id="seg-play" class="btn">▶ Play clip</button>
+              <button id="seg-download" class="btn">⬇ WAV</button>
+              <button id="seg-delete" class="btn danger">🗑 Delete</button>
+            </div>
+            <label>Name <input id="seg-name" type="text" spellcheck="false"></label>
+            <label>Language <input id="seg-lang" type="text" list="lang-list" spellcheck="false"></label>
+            <div class="row wrap edge">
+              <span>Start</span>
+              <button class="btn sm" data-nudge="start" data-d="-0.05">−</button>
+              <input id="seg-start" type="number" step="0.01" min="0">
+              <button class="btn sm" data-nudge="start" data-d="0.05">+</button>
+              <button class="btn sm" id="seg-start-here">= playhead</button>
+            </div>
+            <div class="row wrap edge">
+              <span>End</span>
+              <button class="btn sm" data-nudge="end" data-d="-0.05">−</button>
+              <input id="seg-end" type="number" step="0.01" min="0">
+              <button class="btn sm" data-nudge="end" data-d="0.05">+</button>
+              <button class="btn sm" id="seg-end-here">= playhead</button>
+            </div>
+          </div>
+          <ol id="seg-list" class="seg-list"></ol>
+          <div class="row wrap">
+            <button id="btn-export-cut" class="btn primary big">📦 Export all clips (ZIP of WAVs)</button>
+            <button id="btn-clear-segs" class="btn danger">Clear clips</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SORT & CONVERT ============ -->
+    <section id="tab-sort" class="tabpanel">
+      <div class="card">
+        <div class="row wrap">
+          <label class="btn primary file-btn">📂 Add audio files
+            <input id="sort-files" type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+          </label>
+          <label class="btn file-btn desktop-only">📁 Add a whole folder
+            <input id="sort-folder" type="file" webkitdirectory multiple>
+          </label>
+          <button id="sort-clear" class="btn danger">Remove all</button>
+          <span id="sort-info" class="muted small">Or drag &amp; drop files here.</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🏷️ Languages</h2>
+        <label>Languages you are working with (comma separated)
+          <input id="languages" type="text" value="english, tiv" spellcheck="false">
+        </label>
+        <div class="row wrap">
+          <button id="sort-rules" class="btn">🔎 Detect from file names</button>
+          <button id="sort-pattern" class="btn">🔁 Assign in repeating order</button>
+          <label>Tag selected as <select id="sort-bulk-lang"></select></label>
+          <button id="sort-bulk" class="btn">Apply</button>
+          <label class="check"><input id="sort-select-all" type="checkbox"> Select all</label>
+        </div>
+        <details class="sub">
+          <summary>File-name keywords</summary>
+          <p class="muted small">One language per line: <code>language: keyword, keyword</code>. A file whose name contains a keyword gets that language.</p>
+          <textarea id="lang-rules" rows="3" spellcheck="false">english: en, eng, english
+tiv: tv, tiv</textarea>
+        </details>
+        <p class="muted small">"Repeating order" tags files as english, tiv, english, tiv… in the order listed above — handy when each sentence was recorded in both languages one after the other.</p>
+        <div class="row wrap">
+          <button id="sort-names" class="btn">📝 Rename using the Sentences list (in order)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Files <span id="sort-count" class="muted small"></span></h2>
+        <ul id="sort-list" class="sort-list"></ul>
+        <button id="btn-export-sort" class="btn primary big">📦 Convert &amp; export (ZIP with language folders)</button>
+      </div>
+    </section>
+
+    <!-- ============ HELP ============ -->
+    <section id="tab-help" class="tabpanel">
+      <div class="card prose">
+        <h2>How to use</h2>
+        <h3>Cut a long recording into named clips</h3>
+        <ol>
+          <li>Pick the <b>sample rate</b> your training needs in Settings (ask your ML person — 16 000 Hz is common for speech recognition, 22 050 Hz for text-to-speech).</li>
+          <li>In <b>Cut &amp; Name</b>, open the long MP3/WAV.</li>
+          <li>Paste your sentences from Airtable into <b>Sentences</b> (one per line, same order as spoken), or import the CSV and choose the column.</li>
+          <li>Make clips: press <b>Auto-split on pauses</b>, or play and tap <b>Start here</b> / <b>End here</b>, or drag on the waveform. Clip 1 gets sentence 1, clip 2 gets sentence 2, and so on.</li>
+          <li>Tap a clip to check it, fix its edges with − / +, or rename it.</li>
+          <li><b>Export</b> → you get a ZIP of WAV files named after the sentences, plus <code>metadata.csv</code> listing every file, its text and language.</li>
+        </ol>
+        <h3>Sort mixed English/Tiv files into folders</h3>
+        <ol>
+          <li>Go to <b>Sort &amp; Convert</b> and add the files (or a whole folder on a laptop).</li>
+          <li>Type your languages, e.g. <code>english, tiv</code>.</li>
+          <li>Tag each file: tap its language button after listening, use <b>Detect from file names</b>, or <b>Assign in repeating order</b>.</li>
+          <li><b>Export</b> → ZIP with an <code>english/</code> folder and a <code>tiv/</code> folder, everything converted to WAV.</li>
+        </ol>
+        <h3>Noise reduction</h3>
+        <p>Turn on <b>Reduce background noise</b> and <b>Play clips with clean-up applied</b> to hear the result before exporting. Start around 12–18 dB. Too high can make voices sound "watery". For a long recording you can pick a clip of pure background noise as the noise sample.</p>
+        <h3>Keyboard shortcuts (laptop)</h3>
+        <p><kbd>Space</kbd> play/pause · <kbd>S</kbd> or <kbd>[</kbd> start · <kbd>E</kbd> or <kbd>]</kbd> end &amp; add · <kbd>←</kbd>/<kbd>→</kbd> move 1 s (Shift = 5 s) · <kbd>P</kbd> play selected clip · <kbd>N</kbd> next clip · <kbd>Delete</kbd> delete clip</p>
+        <h3>Privacy</h3>
+        <p>Everything happens on your device. Your audio is never uploaded anywhere. Your sentences, settings and clip positions are remembered in this browser.</p>
+      </div>
+    </section>
+  </main>
+
+  <datalist id="lang-list"></datalist>
+
+  <div id="overlay" class="overlay" hidden>
+    <div class="overlay-box">
+      <div class="spinner"></div>
+      <p id="overlay-text">Working…</p>
+      <progress id="overlay-progress" max="1" value="0"></progress>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/zip.js"></script>
+  <script src="js/csv.js"></script>
+  <script src="js/denoise.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1127 @@
+/* Slang Audio Tool – UI */
+(function () {
+  const SAT = window.SAT;
+  const $ = (id) => document.getElementById(id);
+  const STORE = 'slang-audio-tool:v1';
+
+  // ------------------------------------------------------------------ utils
+  function fmt(t) {
+    if (!isFinite(t)) t = 0;
+    const m = Math.floor(t / 60);
+    const s = t - m * 60;
+    return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  let toastTimer;
+  function toast(msg, ms) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.hidden = true), ms || 3000);
+  }
+  function busy(text, frac) {
+    $('overlay').hidden = false;
+    $('overlay-text').textContent = text;
+    const p = $('overlay-progress');
+    if (frac == null) p.removeAttribute('value');
+    else p.value = frac;
+  }
+  function done() { $('overlay').hidden = true; }
+
+  function download(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+
+  function safeName(name) {
+    let n = String(name || '')
+      .normalize('NFC')
+      .replace(/[\/\\:*?"<>|\x00-\x1f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^\.+/, '');
+    if (S.settings.underscores) n = n.replace(/ /g, '_');
+    // keep file names a sane length (most systems allow 255 bytes)
+    while (new TextEncoder().encode(n).length > 180) n = n.slice(0, -1);
+    return n.replace(/[. ]+$/, '');
+  }
+
+  function buildName(template, vars) {
+    const raw = template.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+    return safeName(raw);
+  }
+
+  function uniquePath(used, folder, base) {
+    let name = base || 'clip';
+    let path = (folder ? folder + '/' : '') + name + '.wav';
+    let i = 2;
+    while (used.has(path.toLowerCase())) {
+      path = (folder ? folder + '/' : '') + name + '_' + i++ + '.wav';
+    }
+    used.add(path.toLowerCase());
+    return path;
+  }
+
+  // ------------------------------------------------------------------ state
+  const S = {
+    settings: {
+      rate: 16000, bits: 16, template: '{name}', underscores: false, folders: true,
+      denoise: false, denoiseStrength: 18, highpass: true, trim: false, normalize: true, preview: false,
+    },
+    sentences: [], // [{text, lang}]
+    cut: {
+      file: null, buffer: null, samples: null, sr: 0, duration: 0, peaks: null,
+      segments: [], selected: -1, playhead: 0, markIn: null,
+      viewStart: 0, viewDur: 1, noise: null, profile: null, key: null,
+    },
+    sort: { items: [], nextId: 1 },
+  };
+
+  // ------------------------------------------------------------------ persistence
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) { saved = {}; }
+  let saveTimer;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saved.settings = S.settings;
+      saved.sentencesText = $('sentences').value;
+      saved.defaultLang = $('default-lang').value;
+      saved.languages = $('languages').value;
+      saved.rules = $('lang-rules').value;
+      saved.split = { thr: $('split-thr').value, gap: $('split-gap').value, min: $('split-min').value, pad: $('split-pad').value };
+      if (S.cut.key) {
+        saved.files = saved.files || {};
+        saved.files[S.cut.key] = {
+          t: Date.now(),
+          segments: S.cut.segments.map((s) => ({ start: s.start, end: s.end, name: s.name, lang: s.lang, customName: s.customName, customLang: s.customLang })),
+        };
+        // only remember the 20 most recent files
+        const keys = Object.keys(saved.files).sort((a, b) => saved.files[b].t - saved.files[a].t);
+        for (const k of keys.slice(20)) delete saved.files[k];
+      }
+      try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) { /* storage full or blocked */ }
+    }, 300);
+  }
+
+  // ------------------------------------------------------------------ player
+  const player = (SAT.player = {
+    ctx: null, src: null, startedAt: 0, offset: 0, owner: null, onStop: null,
+    ensure() {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return this.ctx;
+    },
+    play(buffer, start, end, owner, onStop) {
+      this.stop();
+      const ctx = this.ensure();
+      const s = ctx.createBufferSource();
+      s.buffer = buffer;
+      s.connect(ctx.destination);
+      start = clamp(start || 0, 0, buffer.duration);
+      if (end != null) s.start(0, start, Math.max(0.01, end - start));
+      else s.start(0, start);
+      this.src = s;
+      this.startedAt = ctx.currentTime;
+      this.offset = start;
+      this.owner = owner;
+      this.onStop = onStop || null;
+      s.onended = () => { if (this.src === s) this.stop(); };
+      updatePlayButtons();
+    },
+    stop() {
+      const s = this.src;
+      const cb = this.onStop;
+      this.src = null; this.owner = null; this.onStop = null;
+      if (s) { try { s.stop(); } catch (e) { /* already stopped */ } }
+      if (cb) cb();
+      updatePlayButtons();
+    },
+    get playing() { return !!this.src; },
+    position() { return this.offset + (this.ctx.currentTime - this.startedAt); },
+  });
+
+  function updatePlayButtons() {
+    $('btn-play').textContent = player.playing && player.owner === 'main' ? '⏸ Pause' : '▶ Play';
+    $('seg-play').textContent = player.playing && (player.owner === 'seg' || player.owner === 'segprev') ? '⏹ Stop' : '▶ Play clip';
+    document.querySelectorAll('[data-play-item]').forEach((b) => {
+      b.textContent = player.playing && player.owner === 'item' + b.dataset.playItem ? '⏹' : '▶';
+    });
+  }
+
+  // ------------------------------------------------------------------ settings UI
+  function bindSettings() {
+    const s = Object.assign(S.settings, saved.settings || {});
+    $('set-rate').value = s.rate;
+    $('set-bits').value = s.bits;
+    $('set-template').value = s.template;
+    $('set-underscores').checked = s.underscores;
+    $('set-folders').checked = s.folders;
+    $('set-denoise').checked = s.denoise;
+    $('set-strength').value = s.denoiseStrength;
+    $('set-strength-out').textContent = s.denoiseStrength + ' dB';
+    $('set-highpass').checked = s.highpass;
+    $('set-trim').checked = s.trim;
+    $('set-normalize').checked = s.normalize;
+    $('set-preview').checked = s.preview;
+
+    const read = () => {
+      s.rate = +$('set-rate').value;
+      s.bits = +$('set-bits').value;
+      s.template = $('set-template').value || '{name}';
+      s.underscores = $('set-underscores').checked;
+      s.folders = $('set-folders').checked;
+      s.denoise = $('set-denoise').checked;
+      s.denoiseStrength = +$('set-strength').value;
+      s.highpass = $('set-highpass').checked;
+      s.trim = $('set-trim').checked;
+      s.normalize = $('set-normalize').checked;
+      s.preview = $('set-preview').checked;
+      $('set-strength-out').textContent = s.denoiseStrength + ' dB';
+      S.cut.profile = null; // clean-up settings changed: rebuild noise fingerprint
+      save();
+    };
+    $('settings').querySelectorAll('input,select').forEach((el) => el.addEventListener('input', read));
+    if (window.matchMedia('(max-width: 700px)').matches && saved.settings) $('settings').open = false;
+  }
+
+  // ------------------------------------------------------------------ tabs
+  document.querySelectorAll('.tab').forEach((b) =>
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === b));
+      document.querySelectorAll('.tabpanel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + b.dataset.tab));
+      if (b.dataset.tab === 'cut') requestAnimationFrame(drawWave);
+    })
+  );
+
+  // ------------------------------------------------------------------ languages
+  function languages() {
+    return $('languages').value.split(',').map((x) => x.trim()).filter(Boolean);
+  }
+  function refreshLangList() {
+    const set = new Set(languages());
+    set.add($('default-lang').value.trim());
+    S.sentences.forEach((x) => x.lang && set.add(x.lang));
+    S.cut.segments.forEach((x) => x.lang && set.add(x.lang));
+    S.sort.items.forEach((x) => x.lang && set.add(x.lang));
+    set.delete('');
+    $('lang-list').innerHTML = [...set].map((l) => `<option value="${esc(l)}">`).join('');
+    const bulk = $('sort-bulk-lang');
+    const cur = bulk.value;
+    bulk.innerHTML = languages().map((l) => `<option>${esc(l)}</option>`).join('') + '<option value="">(none)</option>';
+    if ([...bulk.options].some((o) => o.value === cur)) bulk.value = cur;
+  }
+
+  // ------------------------------------------------------------------ sentences
+  function parseSentences() {
+    S.sentences = $('sentences').value
+      .split(/\r?\n/)
+      .map((l) => l.replace(/\s+$/, ''))
+      .filter((l) => l.trim() !== '')
+      .map((l) => {
+        const parts = l.split('\t');
+        return { text: parts[0].trim(), lang: (parts[1] || '').trim() };
+      });
+    syncAuto();
+    $('sentence-count').textContent = S.sentences.length ? S.sentences.length + ' sentences' : '';
+    refreshLangList();
+  }
+
+  let csvRows = null;
+  $('csv-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    csvRows = SAT.csv.parse(await f.text());
+    if (!csvRows.length) return toast('That file looks empty.');
+    const header = csvRows[0];
+    const opts = header.map((h, i) => `<option value="${i}">${esc(h || 'Column ' + (i + 1))}</option>`).join('');
+    $('csv-name-col').innerHTML = opts;
+    $('csv-lang-col').innerHTML = '<option value="-1">(none — use default)</option>' + opts;
+    const guess = (re) => header.findIndex((h) => re.test(h));
+    const n = guess(/sentence|text|phrase|name|english|transcript/i);
+    const l = guess(/^lang|language/i);
+    $('csv-name-col').value = n >= 0 ? n : 0;
+    $('csv-lang-col').value = l >= 0 ? l : -1;
+    $('csv-map').hidden = false;
+  });
+  $('csv-apply').addEventListener('click', () => {
+    if (!csvRows) return;
+    const nc = +$('csv-name-col').value;
+    const lc = +$('csv-lang-col').value;
+    const rows = $('csv-header').checked ? csvRows.slice(1) : csvRows;
+    $('sentences').value = rows
+      .map((r) => {
+        const t = (r[nc] || '').replace(/[\t\r\n]+/g, ' ').trim();
+        const l = lc >= 0 ? (r[lc] || '').trim() : '';
+        return l ? t + '\t' + l : t;
+      })
+      .filter((x) => x.trim())
+      .join('\n');
+    $('csv-map').hidden = true;
+    parseSentences();
+    save();
+    toast('Loaded ' + S.sentences.length + ' sentences.');
+  });
+  $('sentences').addEventListener('input', () => { parseSentences(); renderSegments(); save(); });
+  $('default-lang').addEventListener('input', () => { syncAuto(); renderSegments(); refreshLangList(); save(); });
+
+  // ------------------------------------------------------------------ cut: loading
+  $('cut-file').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    player.stop();
+    busy('Decoding ' + f.name + '…');
+    await sleep(30);
+    try {
+      const sr = S.settings.rate;
+      const buffer = await SAT.audio.decodeFile(f, sr);
+      const c = S.cut;
+      c.file = f;
+      c.buffer = buffer;
+      c.samples = buffer.getChannelData(0);
+      c.sr = buffer.sampleRate;
+      c.duration = buffer.duration;
+      c.peaks = buildPeaks(c.samples);
+      c.selected = -1;
+      c.markIn = null;
+      c.playhead = 0;
+      c.viewStart = 0;
+      c.viewDur = c.duration;
+      c.noise = null;
+      c.profile = null;
+      c.key = f.name + '|' + f.size;
+      const prev = saved.files && saved.files[c.key];
+      c.segments = prev ? prev.segments.map((s) => Object.assign({}, s)) : [];
+      $('cut-editor').hidden = false;
+      $('cut-file-info').textContent = `${f.name} — ${fmt(c.duration)}`;
+      $('noise-info').textContent = 'Auto: the quietest part of the recording is used as the noise sample.';
+      $('zoom').value = 0;
+      syncAuto();
+      renderSegments();
+      resizeCanvas();
+      if (prev && prev.segments.length) toast(`Restored ${prev.segments.length} clips from last time.`);
+    } catch (err) {
+      console.error(err);
+      toast('Could not open this file. It may be damaged or in an unsupported format.', 6000);
+    }
+    done();
+  });
+
+  function buildPeaks(samples) {
+    const block = 256;
+    const n = Math.ceil(samples.length / block);
+    const min = new Float32Array(n);
+    const max = new Float32Array(n);
+    for (let b = 0; b < n; b++) {
+      let lo = 1, hi = -1;
+      const a = b * block, e = Math.min(samples.length, a + block);
+      for (let i = a; i < e; i++) { const v = samples[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      min[b] = lo; max[b] = hi;
+    }
+    return { block, min, max };
+  }
+
+  // ------------------------------------------------------------------ cut: segments model
+  function sortSegments() {
+    const sel = S.cut.segments[S.cut.selected];
+    S.cut.segments.sort((a, b) => a.start - b.start);
+    S.cut.selected = sel ? S.cut.segments.indexOf(sel) : -1;
+  }
+  /** Clips without a hand-typed name/language follow the sentence list in order. */
+  function syncAuto() {
+    const def = $('default-lang').value.trim();
+    S.cut.segments.forEach((s, i) => {
+      const sent = S.sentences[i];
+      if (!s.customName) s.name = sent ? sent.text : '';
+      if (!s.customLang) s.lang = (sent && sent.lang) || def;
+    });
+  }
+  function addSegment(start, end) {
+    if (end < start) [start, end] = [end, start];
+    start = clamp(start, 0, S.cut.duration);
+    end = clamp(end, 0, S.cut.duration);
+    if (end - start < 0.05) return null;
+    const seg = { start, end, name: '', lang: '', customName: false, customLang: false };
+    S.cut.segments.push(seg);
+    S.cut.selected = S.cut.segments.length - 1;
+    sortSegments();
+    syncAuto();
+    renderSegments();
+    drawWave();
+    save();
+    return seg;
+  }
+  function deleteSegment(i) {
+    if (i < 0) return;
+    S.cut.segments.splice(i, 1);
+    S.cut.selected = Math.min(i, S.cut.segments.length - 1);
+    syncAuto();
+    renderSegments();
+    drawWave();
+    save();
+  }
+  function selectSegment(i, scroll) {
+    S.cut.selected = i;
+    renderSegments();
+    const seg = S.cut.segments[i];
+    if (seg && scroll) {
+      const c = S.cut;
+      if (seg.start < c.viewStart || seg.end > c.viewStart + c.viewDur) {
+        c.viewStart = clamp(seg.start - c.viewDur * 0.2, 0, Math.max(0, c.duration - c.viewDur));
+      }
+      const li = $('seg-list').children[i];
+      if (li) li.scrollIntoView({ block: 'nearest' });
+    }
+    drawWave();
+  }
+
+  function renderSegments() {
+    const c = S.cut;
+    const list = $('seg-list');
+    const n = c.segments.length;
+    const ns = S.sentences.length;
+    $('seg-count').textContent = n ? `(${n} clip${n === 1 ? '' : 's'}${ns ? ' · ' + ns + ' sentences' : ''})` : '';
+    list.innerHTML = c.segments
+      .map((s, i) => {
+        const warn = !s.name ? ' <span class="warn">no name</span>' : '';
+        return `<li class="${i === c.selected ? 'sel' : ''}" data-i="${i}">
+          <button class="btn sm" data-play-seg="${i}" aria-label="Play">▶</button>
+          <span class="seg-name">${esc(s.name || 'clip ' + (i + 1))}${warn}</span>
+          <span class="tag">${esc(s.lang || '—')}</span>
+          <span class="muted small">${(s.end - s.start).toFixed(1)}s</span>
+        </li>`;
+      })
+      .join('');
+    if (ns && n > ns) list.insertAdjacentHTML('beforeend', `<li class="note">⚠️ ${n - ns} more clip(s) than sentences.</li>`);
+
+    const seg = c.segments[c.selected];
+    $('seg-panel').hidden = !seg;
+    if (seg) {
+      $('seg-title').textContent = 'Clip ' + (c.selected + 1);
+      if (document.activeElement !== $('seg-name')) $('seg-name').value = seg.name;
+      if (document.activeElement !== $('seg-lang')) $('seg-lang').value = seg.lang;
+      if (document.activeElement !== $('seg-start')) $('seg-start').value = seg.start.toFixed(2);
+      if (document.activeElement !== $('seg-end')) $('seg-end').value = seg.end.toFixed(2);
+    }
+    updatePlayButtons();
+  }
+
+  $('seg-list').addEventListener('click', (e) => {
+    const playBtn = e.target.closest('[data-play-seg]');
+    const li = e.target.closest('li[data-i]');
+    if (!li) return;
+    const i = +li.dataset.i;
+    selectSegment(i, true);
+    if (playBtn) playSegment(i);
+  });
+
+  async function playSegment(i) {
+    const c = S.cut;
+    const seg = c.segments[i];
+    if (!seg) return;
+    if (player.playing && (player.owner === 'seg' || player.owner === 'segprev') && S.cut.selected === i) return player.stop();
+    if (S.settings.preview) {
+      busy('Preparing preview…');
+      await sleep(10);
+      const slice = c.samples.slice(Math.floor(seg.start * c.sr), Math.ceil(seg.end * c.sr));
+      const out = await SAT.audio.process(slice, c.sr, Object.assign({}, S.settings, { rate: 0 }), await cutProfile());
+      done();
+      player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'segprev');
+    } else {
+      player.play(c.buffer, seg.start, seg.end, 'seg');
+      startTick();
+    }
+  }
+
+  $('seg-play').addEventListener('click', () => playSegment(S.cut.selected));
+  $('seg-delete').addEventListener('click', () => deleteSegment(S.cut.selected));
+  $('seg-download').addEventListener('click', async () => {
+    const c = S.cut;
+    const seg = c.segments[c.selected];
+    if (!seg) return;
+    busy('Making WAV…');
+    await sleep(10);
+    const slice = c.samples.slice(Math.floor(seg.start * c.sr), Math.ceil(seg.end * c.sr));
+    const wav = await SAT.audio.render(slice, c.sr, S.settings, await cutProfile());
+    done();
+    const base = buildName(S.settings.template, { name: seg.name, n: String(c.selected + 1).padStart(3, '0'), lang: seg.lang }) || 'clip_' + (c.selected + 1);
+    download(new Blob([wav], { type: 'audio/wav' }), base + '.wav');
+  });
+  $('seg-name').addEventListener('input', (e) => {
+    const seg = S.cut.segments[S.cut.selected];
+    if (!seg) return;
+    seg.name = e.target.value;
+    seg.customName = true;
+    const li = $('seg-list').children[S.cut.selected];
+    if (li) li.querySelector('.seg-name').textContent = seg.name || 'clip ' + (S.cut.selected + 1);
+    save();
+  });
+  $('seg-lang').addEventListener('input', (e) => {
+    const seg = S.cut.segments[S.cut.selected];
+    if (!seg) return;
+    seg.lang = e.target.value.trim();
+    seg.customLang = true;
+    const li = $('seg-list').children[S.cut.selected];
+    if (li) li.querySelector('.tag').textContent = seg.lang || '—';
+    save();
+  });
+  function setEdge(edge, value) {
+    const c = S.cut;
+    const seg = c.segments[c.selected];
+    if (!seg || !isFinite(value)) return;
+    if (edge === 'start') seg.start = clamp(value, 0, seg.end - 0.05);
+    else seg.end = clamp(value, seg.start + 0.05, c.duration);
+    sortSegments();
+    syncAuto();
+    renderSegments();
+    drawWave();
+    save();
+  }
+  $('seg-start').addEventListener('change', (e) => setEdge('start', parseFloat(e.target.value)));
+  $('seg-end').addEventListener('change', (e) => setEdge('end', parseFloat(e.target.value)));
+  $('seg-start-here').addEventListener('click', () => setEdge('start', S.cut.playhead));
+  $('seg-end-here').addEventListener('click', () => setEdge('end', S.cut.playhead));
+  document.querySelectorAll('[data-nudge]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const seg = S.cut.segments[S.cut.selected];
+      if (seg) setEdge(b.dataset.nudge, seg[b.dataset.nudge] + parseFloat(b.dataset.d));
+    })
+  );
+  $('btn-clear-segs').addEventListener('click', () => {
+    if (!S.cut.segments.length || !confirm('Delete all clips for this recording?')) return;
+    S.cut.segments = [];
+    S.cut.selected = -1;
+    renderSegments();
+    drawWave();
+    save();
+  });
+
+  // ------------------------------------------------------------------ cut: transport & marking
+  function togglePlay() {
+    const c = S.cut;
+    if (!c.buffer) return;
+    if (player.playing && player.owner === 'main') {
+      c.playhead = player.position();
+      player.stop();
+      drawWave();
+      return;
+    }
+    if (c.playhead >= c.duration - 0.05) c.playhead = 0;
+    player.play(c.buffer, c.playhead, null, 'main');
+    startTick();
+  }
+  $('btn-play').addEventListener('click', togglePlay);
+
+  let ticking = false;
+  function startTick() {
+    if (ticking) return;
+    ticking = true;
+    const loop = () => {
+      const c = S.cut;
+      if (!player.playing || (player.owner !== 'main' && player.owner !== 'seg')) { ticking = false; drawWave(); return; }
+      c.playhead = Math.min(c.duration, player.position());
+      if (c.playhead > c.viewStart + c.viewDur * 0.95 || c.playhead < c.viewStart) {
+        c.viewStart = clamp(c.playhead - c.viewDur * 0.05, 0, Math.max(0, c.duration - c.viewDur));
+      }
+      drawWave();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  function currentTime() {
+    return player.playing && (player.owner === 'main' || player.owner === 'seg') ? player.position() : S.cut.playhead;
+  }
+  function markStart() {
+    if (!S.cut.buffer) return;
+    S.cut.markIn = currentTime();
+    $('mark-info').textContent = 'Start at ' + fmt(S.cut.markIn) + ' — now tap End';
+    drawWave();
+  }
+  function markEnd() {
+    const c = S.cut;
+    if (!c.buffer) return;
+    const t = currentTime();
+    if (c.markIn == null) {
+      // no start: begin right after the previous clip
+      const before = c.segments.filter((s) => s.end <= t);
+      c.markIn = before.length ? before[before.length - 1].end : 0;
+    }
+    const seg = addSegment(c.markIn, t);
+    c.markIn = null;
+    $('mark-info').textContent = seg ? `Added clip ${c.segments.indexOf(seg) + 1}: “${seg.name || 'no name'}”` : 'Clip too short — try again.';
+    drawWave();
+  }
+  $('btn-mark-start').addEventListener('click', markStart);
+  $('btn-mark-end').addEventListener('click', markEnd);
+
+  // ------------------------------------------------------------------ cut: auto split
+  $('btn-split-auto').addEventListener('click', () => {
+    if (!S.cut.samples) return;
+    $('split-thr').value = SAT.audio.suggestThreshold(S.cut.samples, S.cut.sr);
+    save();
+    toast('Silence level set to ' + $('split-thr').value + ' dB');
+  });
+  $('btn-split').addEventListener('click', async () => {
+    const c = S.cut;
+    if (!c.samples) return;
+    if (c.segments.length && !confirm('This replaces your current clips. Continue?')) return;
+    busy('Finding pauses…');
+    await sleep(20);
+    const segs = SAT.audio.autoSplit(c.samples, c.sr, {
+      thresholdDb: +$('split-thr').value,
+      minSilence: +$('split-gap').value,
+      minSpeech: +$('split-min').value,
+      pad: +$('split-pad').value,
+    });
+    c.segments = segs.map((s) => ({ start: s.start, end: s.end, name: '', lang: '', customName: false, customLang: false }));
+    c.selected = c.segments.length ? 0 : -1;
+    syncAuto();
+    renderSegments();
+    drawWave();
+    save();
+    done();
+    const ns = S.sentences.length;
+    let msg = `Found ${segs.length} clips.`;
+    if (ns && ns !== segs.length) msg += ` You have ${ns} sentences — adjust the settings or fix clips by hand.`;
+    toast(msg, 6000);
+  });
+
+  // ------------------------------------------------------------------ cut: noise sample
+  async function cutProfile() {
+    const c = S.cut;
+    if (!S.settings.denoise) return null;
+    if (c.profile) return c.profile;
+    let noise = c.noise
+      ? c.samples.slice(Math.floor(c.noise.start * c.sr), Math.ceil(c.noise.end * c.sr))
+      : SAT.denoise.findQuietest(c.samples, c.sr, 0.5).slice();
+    if (S.settings.highpass) SAT.audio.highpass(noise, c.sr, 80);
+    c.profile = SAT.denoise.buildProfile(noise, c.sr);
+    return c.profile;
+  }
+  $('btn-noise-sel').addEventListener('click', () => {
+    const seg = S.cut.segments[S.cut.selected];
+    if (!seg) return toast('Select a clip first.');
+    S.cut.noise = { start: seg.start, end: seg.end };
+    S.cut.profile = null;
+    $('noise-info').textContent = `Custom: ${fmt(seg.start)} – ${fmt(seg.end)} is used as the noise sample. You can delete that clip now.`;
+    if (!S.settings.denoise) { $('set-denoise').checked = true; $('set-denoise').dispatchEvent(new Event('input')); }
+    toast('Noise sample saved.');
+  });
+  $('btn-noise-auto').addEventListener('click', () => {
+    S.cut.noise = null;
+    S.cut.profile = null;
+    $('noise-info').textContent = 'Auto: the quietest part of the recording is used as the noise sample.';
+  });
+
+  // ------------------------------------------------------------------ cut: export
+  $('btn-export-cut').addEventListener('click', async () => {
+    const c = S.cut;
+    if (!c.segments.length) return toast('No clips yet.');
+    const missing = c.segments.filter((s) => !s.name).length;
+    if (missing && !confirm(`${missing} clip(s) have no name and will be called "clip_N". Continue?`)) return;
+    const files = [];
+    const meta = [['file', 'text', 'language', 'duration_sec', 'start_sec', 'end_sec', 'source']];
+    const used = new Set();
+    try {
+      busy('Preparing…', 0);
+      await sleep(20);
+      const profile = await cutProfile();
+      for (let i = 0; i < c.segments.length; i++) {
+        const s = c.segments[i];
+        busy(`Exporting clip ${i + 1} of ${c.segments.length}…`, i / c.segments.length);
+        await sleep(0);
+        const slice = c.samples.slice(Math.floor(s.start * c.sr), Math.ceil(s.end * c.sr));
+        const wav = await SAT.audio.render(slice, c.sr, S.settings, profile);
+        const base = buildName(S.settings.template, { name: s.name, n: String(i + 1).padStart(3, '0'), lang: s.lang }) || 'clip_' + String(i + 1).padStart(3, '0');
+        const folder = S.settings.folders ? safeName(s.lang) || 'unsorted' : '';
+        const path = uniquePath(used, folder, base);
+        files.push({ path, data: wav });
+        const dur = (wav.length - 44) / (S.settings.bits / 8) / S.settings.rate;
+        meta.push([path, s.name, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), c.file.name]);
+      }
+      files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
+      busy('Building ZIP…', 1);
+      await sleep(10);
+      const zip = SAT.zip.makeZip(files);
+      const base = c.file.name.replace(/\.[^.]+$/, '');
+      download(zip, safeName(base) + '_clips.zip');
+      toast(`Exported ${c.segments.length} clips.`);
+    } catch (err) {
+      console.error(err);
+      toast('Export failed: ' + err.message, 6000);
+    }
+    done();
+  });
+
+  // ------------------------------------------------------------------ cut: waveform canvas
+  const canvas = $('wave');
+  const g = canvas.getContext('2d');
+  let cssW = 0, cssH = 170;
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    cssW = canvas.clientWidth || canvas.parentElement.clientWidth;
+    cssH = canvas.clientHeight || 170;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawWave();
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const xToT = (x) => S.cut.viewStart + (x / cssW) * S.cut.viewDur;
+  const tToX = (t) => ((t - S.cut.viewStart) / S.cut.viewDur) * cssW;
+
+  function drawWave() {
+    const c = S.cut;
+    if (!c.samples || !cssW) return;
+    const W = cssW, H = cssH, ruler = 18, mid = ruler + (H - ruler) / 2, amp = (H - ruler) / 2 - 4;
+    g.fillStyle = css('--wave-bg');
+    g.fillRect(0, 0, W, H);
+
+    // clips
+    c.segments.forEach((s, i) => {
+      const x1 = tToX(s.start), x2 = tToX(s.end);
+      if (x2 < 0 || x1 > W) return;
+      g.fillStyle = i === c.selected ? css('--seg-sel') : css('--seg');
+      g.fillRect(x1, ruler, x2 - x1, H - ruler);
+      g.fillStyle = css('--seg-edge');
+      g.fillRect(x1, ruler, 1.5, H - ruler);
+      g.fillRect(x2 - 1.5, ruler, 1.5, H - ruler);
+      if (x2 - x1 > 16) {
+        g.fillStyle = css('--text');
+        g.font = '11px system-ui, sans-serif';
+        g.fillText(String(i + 1), x1 + 4, ruler + 13);
+      }
+    });
+    if (c.noise) {
+      const x1 = tToX(c.noise.start), x2 = tToX(c.noise.end);
+      g.fillStyle = 'rgba(220,38,38,0.18)';
+      g.fillRect(x1, ruler, x2 - x1, H - ruler);
+    }
+
+    // waveform
+    const spp = (c.viewDur * c.sr) / W; // samples per pixel
+    g.fillStyle = css('--wave');
+    const startS = c.viewStart * c.sr;
+    for (let x = 0; x < W; x++) {
+      const a = Math.floor(startS + x * spp), b = Math.floor(startS + (x + 1) * spp);
+      if (a >= c.samples.length) break;
+      let lo = 1, hi = -1;
+      if (spp > c.peaks.block * 2) {
+        const pa = Math.floor(a / c.peaks.block), pb = Math.min(c.peaks.min.length, Math.ceil(b / c.peaks.block));
+        for (let p = pa; p < pb; p++) { if (c.peaks.min[p] < lo) lo = c.peaks.min[p]; if (c.peaks.max[p] > hi) hi = c.peaks.max[p]; }
+      } else {
+        const e = Math.min(c.samples.length, Math.max(a + 1, b));
+        for (let i = Math.max(0, a); i < e; i++) { const v = c.samples[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      }
+      if (hi < lo) continue;
+      const y1 = mid - hi * amp, y2 = mid - lo * amp;
+      g.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+    }
+
+    // pending start mark / drag
+    const pend = drag && drag.mode === 'create' ? [drag.t0, drag.t1] : c.markIn != null ? [c.markIn, currentTime()] : null;
+    if (pend) {
+      const x1 = tToX(Math.min(pend[0], pend[1])), x2 = tToX(Math.max(pend[0], pend[1]));
+      g.fillStyle = css('--pending');
+      g.fillRect(x1, ruler, Math.max(2, x2 - x1), H - ruler);
+    }
+
+    // ruler
+    g.fillStyle = css('--ruler-bg');
+    g.fillRect(0, 0, W, ruler);
+    g.fillStyle = css('--muted');
+    g.font = '10px system-ui, sans-serif';
+    const steps = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
+    const step = steps.find((s) => (s / c.viewDur) * W > 70) || 1800;
+    for (let t = Math.ceil(c.viewStart / step) * step; t < c.viewStart + c.viewDur; t += step) {
+      const x = tToX(t);
+      g.fillRect(x, ruler - 5, 1, 5);
+      g.fillText(step < 1 ? t.toFixed(2) + 's' : fmt(t).replace(/\.\d+$/, ''), x + 3, 11);
+    }
+
+    // playhead
+    const px = tToX(c.playhead);
+    g.fillStyle = css('--playhead');
+    g.fillRect(px - 1, 0, 2, H);
+
+    $('time').textContent = fmt(c.playhead) + ' / ' + fmt(c.duration);
+    const maxStart = Math.max(0, c.duration - c.viewDur);
+    $('wave-scroll').value = maxStart ? Math.round((c.viewStart / maxStart) * 1000) : 0;
+    $('wave-scroll').disabled = !maxStart;
+  }
+
+  // zoom & scroll
+  function setZoom(frac, anchorT) {
+    const c = S.cut;
+    const minDur = Math.min(2, c.duration);
+    const dur = c.duration * Math.pow(minDur / c.duration, frac);
+    if (anchorT == null) anchorT = player.playing ? c.playhead : c.viewStart + c.viewDur / 2;
+    const rel = (anchorT - c.viewStart) / c.viewDur;
+    c.viewDur = dur;
+    c.viewStart = clamp(anchorT - rel * dur, 0, Math.max(0, c.duration - dur));
+    drawWave();
+  }
+  function zoomFrac() {
+    const c = S.cut;
+    const minDur = Math.min(2, c.duration);
+    return c.duration > minDur ? Math.log(c.viewDur / c.duration) / Math.log(minDur / c.duration) : 0;
+  }
+  $('zoom').addEventListener('input', (e) => { if (S.cut.samples) setZoom(e.target.value / 1000); });
+  $('wave-scroll').addEventListener('input', (e) => {
+    const c = S.cut;
+    c.viewStart = (e.target.value / 1000) * Math.max(0, c.duration - c.viewDur);
+    drawWave();
+  });
+  canvas.addEventListener('wheel', (e) => {
+    const c = S.cut;
+    if (!c.samples) return;
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) {
+      const f = clamp(zoomFrac() - e.deltaY * 0.0015, 0, 1);
+      setZoom(f, xToT(e.clientX - rect.left));
+      $('zoom').value = Math.round(f * 1000);
+    } else {
+      const d = (e.deltaX || e.deltaY) / cssW * c.viewDur;
+      c.viewStart = clamp(c.viewStart + d, 0, Math.max(0, c.duration - c.viewDur));
+      drawWave();
+    }
+  }, { passive: false });
+
+  // pointer: tap = move playhead / select clip, drag on empty = new clip, drag edge = resize
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    const c = S.cut;
+    if (!c.samples) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const t = xToT(x);
+    const tol = e.pointerType === 'touch' ? 14 : 7;
+    let edge = null;
+    const order = c.selected >= 0 ? [c.selected, ...c.segments.keys()] : [...c.segments.keys()];
+    for (const i of order) {
+      const s = c.segments[i];
+      if (!s) continue;
+      if (Math.abs(tToX(s.start) - x) < tol) { edge = { i, which: 'start' }; break; }
+      if (Math.abs(tToX(s.end) - x) < tol) { edge = { i, which: 'end' }; break; }
+    }
+    canvas.setPointerCapture(e.pointerId);
+    if (edge) {
+      c.selected = edge.i;
+      drag = { mode: 'edge', seg: c.segments[edge.i], which: edge.which, x0: x };
+      renderSegments();
+    } else {
+      drag = { mode: 'create', t0: t, t1: t, x0: x };
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    const c = S.cut;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (!drag) {
+      // cursor hint
+      let near = false;
+      for (const s of c.segments) if (Math.abs(tToX(s.start) - x) < 7 || Math.abs(tToX(s.end) - x) < 7) { near = true; break; }
+      canvas.style.cursor = near ? 'ew-resize' : 'crosshair';
+      return;
+    }
+    const t = clamp(xToT(x), 0, c.duration);
+    if (drag.mode === 'edge') {
+      const s = drag.seg;
+      if (drag.which === 'start') s.start = Math.min(t, s.end - 0.05);
+      else s.end = Math.max(t, s.start + 0.05);
+      renderSegments();
+    } else {
+      drag.t1 = t;
+    }
+    drawWave();
+  });
+  function endDrag(e) {
+    const c = S.cut;
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const moved = Math.abs(x - d.x0) > 5;
+    if (d.mode === 'edge') {
+      sortSegments(); syncAuto(); renderSegments(); save();
+    } else if (moved) {
+      addSegment(d.t0, d.t1);
+    } else {
+      const t = clamp(xToT(x), 0, c.duration);
+      const hit = c.segments.findIndex((s) => t >= s.start && t <= s.end);
+      c.playhead = t;
+      if (player.playing && player.owner === 'main') player.play(c.buffer, t, null, 'main'), startTick();
+      else if (player.playing) player.stop();
+      if (hit !== c.selected) selectSegment(hit, false);
+    }
+    drawWave();
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', () => { drag = null; drawWave(); });
+
+  // keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (!$('tab-cut').classList.contains('active') || !S.cut.samples) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const c = S.cut;
+    const k = e.key;
+    if (k === ' ') { e.preventDefault(); togglePlay(); }
+    else if (k === 's' || k === 'S' || k === '[') markStart();
+    else if (k === 'e' || k === 'E' || k === ']') markEnd();
+    else if (k === 'p' || k === 'P') playSegment(c.selected);
+    else if (k === 'n' || k === 'N') { if (c.selected < c.segments.length - 1) { selectSegment(c.selected + 1, true); playSegment(c.selected); } }
+    else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSegment(c.selected); }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+      e.preventDefault();
+      const d = (e.shiftKey ? 5 : 1) * (k === 'ArrowLeft' ? -1 : 1);
+      c.playhead = clamp(currentTime() + d, 0, c.duration);
+      if (player.playing && player.owner === 'main') { player.play(c.buffer, c.playhead, null, 'main'); startTick(); }
+      if (c.playhead < c.viewStart || c.playhead > c.viewStart + c.viewDur) c.viewStart = clamp(c.playhead - c.viewDur / 2, 0, Math.max(0, c.duration - c.viewDur));
+      drawWave();
+    } else if (k === 'Escape') { c.markIn = null; $('mark-info').textContent = ''; drawWave(); }
+  });
+
+  // ------------------------------------------------------------------ sort & convert
+  const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|wma|aif|aiff|amr|3gp)$/i;
+
+  async function addSortFiles(fileList) {
+    const files = [...fileList].filter((f) => AUDIO_EXT.test(f.name) || (f.type || '').startsWith('audio/'));
+    if (!files.length) return toast('No audio files found.');
+    let failed = 0;
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      busy(`Reading ${i + 1} of ${files.length}: ${f.name}`, i / files.length);
+      await sleep(0);
+      try {
+        const buffer = await SAT.audio.decodeFile(f, S.settings.rate);
+        S.sort.items.push({
+          id: S.sort.nextId++,
+          file: f,
+          path: f.webkitRelativePath || f.name,
+          name: f.name.replace(/\.[^.]+$/, ''),
+          lang: '',
+          buffer,
+          selected: false,
+        });
+      } catch (err) {
+        console.warn('decode failed', f.name, err);
+        failed++;
+      }
+    }
+    done();
+    S.sort.items.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+    renderSort();
+    if (failed) toast(`${failed} file(s) could not be opened.`, 5000);
+  }
+  $('sort-files').addEventListener('change', (e) => { addSortFiles(e.target.files); e.target.value = ''; });
+  $('sort-folder').addEventListener('change', (e) => { addSortFiles(e.target.files); e.target.value = ''; });
+  const sortTab = $('tab-sort');
+  sortTab.addEventListener('dragover', (e) => { e.preventDefault(); sortTab.classList.add('drop'); });
+  sortTab.addEventListener('dragleave', () => sortTab.classList.remove('drop'));
+  sortTab.addEventListener('drop', (e) => {
+    e.preventDefault();
+    sortTab.classList.remove('drop');
+    addSortFiles(e.dataTransfer.files);
+  });
+  $('sort-clear').addEventListener('click', () => {
+    if (!S.sort.items.length || !confirm('Remove all files from the list?')) return;
+    player.stop();
+    S.sort.items = [];
+    renderSort();
+  });
+
+  function renderSort() {
+    const items = S.sort.items;
+    const langs = languages();
+    const counts = {};
+    items.forEach((it) => (counts[it.lang || '(none)'] = (counts[it.lang || '(none)'] || 0) + 1));
+    $('sort-count').textContent = items.length
+      ? '(' + items.length + ' files · ' + Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(', ') + ')'
+      : '';
+    $('sort-list').innerHTML = items
+      .map((it) => `<li data-id="${it.id}" class="${it.lang ? '' : 'untagged'}">
+        <div class="row">
+          <input type="checkbox" data-sel ${it.selected ? 'checked' : ''} aria-label="Select">
+          <button class="btn sm" data-play-item="${it.id}" aria-label="Play">▶</button>
+          <input type="text" class="item-name" data-name value="${esc(it.name)}" spellcheck="false">
+          <span class="muted small">${it.buffer.duration.toFixed(1)}s</span>
+          <button class="btn sm danger" data-remove aria-label="Remove">✕</button>
+        </div>
+        <div class="row wrap chips">
+          ${langs.map((l) => `<button class="chip ${it.lang === l ? 'on' : ''}" data-lang="${esc(l)}">${esc(l)}</button>`).join('')}
+          <span class="muted small orig" title="${esc(it.path)}">${esc(it.path)}</span>
+        </div>
+      </li>`)
+      .join('');
+    refreshLangList();
+    updatePlayButtons();
+  }
+
+  const itemOf = (el) => {
+    const li = el.closest('li[data-id]');
+    return li && S.sort.items.find((x) => x.id === +li.dataset.id);
+  };
+  $('sort-list').addEventListener('click', async (e) => {
+    const it = itemOf(e.target);
+    if (!it) return;
+    if (e.target.matches('[data-play-item]')) {
+      if (player.playing && player.owner === 'item' + it.id) return player.stop();
+      if (S.settings.preview) {
+        busy('Preparing preview…');
+        await sleep(10);
+        const out = await SAT.audio.process(it.buffer.getChannelData(0), it.buffer.sampleRate, Object.assign({}, S.settings, { rate: 0 }), null);
+        done();
+        player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'item' + it.id);
+      } else player.play(it.buffer, 0, null, 'item' + it.id);
+    } else if (e.target.matches('[data-lang]')) {
+      it.lang = it.lang === e.target.dataset.lang ? '' : e.target.dataset.lang;
+      const li = e.target.closest('li');
+      li.classList.toggle('untagged', !it.lang);
+      li.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === it.lang));
+      renderSortCount();
+    } else if (e.target.matches('[data-remove]')) {
+      if (player.owner === 'item' + it.id) player.stop();
+      S.sort.items.splice(S.sort.items.indexOf(it), 1);
+      renderSort();
+    }
+  });
+  function renderSortCount() {
+    const counts = {};
+    S.sort.items.forEach((it) => (counts[it.lang || '(none)'] = (counts[it.lang || '(none)'] || 0) + 1));
+    $('sort-count').textContent = '(' + S.sort.items.length + ' files · ' + Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(', ') + ')';
+  }
+  $('sort-list').addEventListener('input', (e) => {
+    const it = itemOf(e.target);
+    if (!it) return;
+    if (e.target.matches('[data-name]')) it.name = e.target.value;
+    if (e.target.matches('[data-sel]')) it.selected = e.target.checked;
+  });
+  $('sort-select-all').addEventListener('change', (e) => {
+    S.sort.items.forEach((it) => (it.selected = e.target.checked));
+    renderSort();
+  });
+  $('languages').addEventListener('input', () => { renderSort(); save(); });
+  $('lang-rules').addEventListener('input', save);
+
+  $('sort-bulk').addEventListener('click', () => {
+    const sel = S.sort.items.filter((x) => x.selected);
+    if (!sel.length) return toast('Tick the files you want to tag first.');
+    sel.forEach((x) => (x.lang = $('sort-bulk-lang').value));
+    renderSort();
+  });
+  $('sort-pattern').addEventListener('click', () => {
+    const langs = languages();
+    if (!langs.length) return toast('Type your languages first.');
+    const targets = S.sort.items.some((x) => x.selected) ? S.sort.items.filter((x) => x.selected) : S.sort.items;
+    targets.forEach((x, i) => (x.lang = langs[i % langs.length]));
+    renderSort();
+    toast(`Tagged ${targets.length} files as ${langs.join(' → ')} → …`);
+  });
+  $('sort-rules').addEventListener('click', () => {
+    const rules = [];
+    $('lang-rules').value.split(/\r?\n/).forEach((line) => {
+      const m = line.match(/^\s*([^:]+):(.*)$/);
+      if (!m) return;
+      const lang = m[1].trim();
+      const words = m[2].split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);
+      words.push(lang.toLowerCase());
+      rules.push({ lang, words });
+    });
+    languages().forEach((l) => { if (!rules.some((r) => r.lang === l)) rules.push({ lang: l, words: [l.toLowerCase()] }); });
+    let hits = 0;
+    S.sort.items.forEach((it) => {
+      const name = it.path.toLowerCase();
+      const tokens = name.replace(/\.[^.]+$/, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      for (const r of rules) {
+        // short keywords must be a whole word (so "en" doesn't match "ten"); long ones can be anywhere
+        if (r.words.some((w) => tokens.includes(w) || (w.length >= 4 && name.includes(w)))) {
+          it.lang = r.lang; hits++; break;
+        }
+      }
+    });
+    renderSort();
+    toast(`Detected a language for ${hits} of ${S.sort.items.length} files.`);
+  });
+  $('sort-names').addEventListener('click', () => {
+    if (!S.sentences.length) return toast('Add sentences in the Cut & Name tab first.');
+    const targets = S.sort.items.some((x) => x.selected) ? S.sort.items.filter((x) => x.selected) : S.sort.items;
+    targets.forEach((x, i) => {
+      const s = S.sentences[i];
+      if (s) { x.name = s.text; if (s.lang) x.lang = s.lang; }
+    });
+    renderSort();
+    if (S.sentences.length !== targets.length) toast(`Note: ${targets.length} files but ${S.sentences.length} sentences.`, 5000);
+  });
+
+  $('btn-export-sort').addEventListener('click', async () => {
+    const items = S.sort.items;
+    if (!items.length) return toast('Add some files first.');
+    const untagged = items.filter((x) => !x.lang).length;
+    if (untagged && S.settings.folders && !confirm(`${untagged} file(s) have no language and will go in "unsorted". Continue?`)) return;
+    const files = [];
+    const meta = [['file', 'text', 'language', 'duration_sec', 'original_file']];
+    const used = new Set();
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        busy(`Converting ${i + 1} of ${items.length}…`, i / items.length);
+        await sleep(0);
+        const wav = await SAT.audio.render(it.buffer.getChannelData(0), it.buffer.sampleRate, S.settings, null);
+        const base = buildName(S.settings.template, { name: it.name, n: String(i + 1).padStart(3, '0'), lang: it.lang }) || 'clip_' + (i + 1);
+        const folder = S.settings.folders ? safeName(it.lang) || 'unsorted' : '';
+        const path = uniquePath(used, folder, base);
+        files.push({ path, data: wav });
+        meta.push([path, it.name, it.lang, ((wav.length - 44) / (S.settings.bits / 8) / S.settings.rate).toFixed(3), it.path]);
+      }
+      files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
+      busy('Building ZIP…', 1);
+      await sleep(10);
+      download(SAT.zip.makeZip(files), 'sorted_audio.zip');
+      toast(`Exported ${items.length} files.`);
+    } catch (err) {
+      console.error(err);
+      toast('Export failed: ' + err.message, 6000);
+    }
+    done();
+  });
+
+  // ------------------------------------------------------------------ init
+  bindSettings();
+  $('sentences').value = saved.sentencesText || '';
+  if (saved.defaultLang != null) $('default-lang').value = saved.defaultLang;
+  if (saved.languages != null) $('languages').value = saved.languages;
+  if (saved.rules != null) $('lang-rules').value = saved.rules;
+  if (saved.split) {
+    $('split-thr').value = saved.split.thr; $('split-gap').value = saved.split.gap;
+    $('split-min').value = saved.split.min; $('split-pad').value = saved.split.pad;
+  }
+  ['split-thr', 'split-gap', 'split-min', 'split-pad'].forEach((id) => $(id).addEventListener('input', save));
+  parseSentences();
+  renderSort();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
