@@ -44,6 +44,11 @@ function writeWav(file, seconds, sr, isSpeech) {
 }
 const long = path.join(TMP, 'long.wav');
 writeWav(long, 10, 44100, (t) => (t > 1 && t < 2.5) || (t > 4 && t < 5.5) || (t > 7 && t < 8.8));
+const clipFiles = ['clip10', 'clip1', 'clip2'].map((n) => {
+  const f = path.join(TMP, n + '.wav');
+  writeWav(f, 0.8, 22050, () => true);
+  return f;
+});
 const shorts = ['hello_en', 'greet_tiv', 'thanks_eng'].map((n) => {
   const f = path.join(TMP, n + '.wav');
   writeWav(f, 1, 44100, () => true);
@@ -110,6 +115,25 @@ function zipNames(file) {
     check('ID sequence export uses the IDs as file names', JSON.stringify(seqNames) === JSON.stringify(['english/ANI_6052.wav', 'metadata.csv', 'tiv/ANI_6051.wav', 'tiv/ANI_6053.wav']), seqNames.join(', '));
     const cont = await page.textContent('#seq-continue');
     check('after export it offers to continue from ANI_6054', /ANI_6054/.test(cont || ''), cont);
+
+    // --- Folder of ready-cut clips, named by ID sequence (still ANI_6051) ---
+    await page.click('#cut-close');
+    check('closing a recording returns to the start screen', await page.isVisible('#cut-empty'));
+    await page.setInputFiles('#cut-files', clipFiles);
+    await page.waitForSelector('#cut-batch:not([hidden])');
+    await idle();
+    const batchRows = await page.$$eval('#seg-list li[data-i]', (els) => els.map((e) => e.querySelector('.seg-name').textContent + '<' + e.querySelector('.src').textContent));
+    check('folder clips are numbered in natural file order (clip2 before clip10)',
+      batchRows.join('|') === 'ANI_6051<clip1.wav|ANI_6052<clip2.wav|ANI_6053<clip10.wav', batchRows.join('|'));
+    [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-cut')]);
+    await dl.saveAs(path.join(TMP, 'batch.zip'));
+    const batchNames = zipNames(path.join(TMP, 'batch.zip'));
+    check('folder export renames files to the IDs', JSON.stringify(batchNames) === JSON.stringify(['english/ANI_6052.wav', 'metadata.csv', 'tiv/ANI_6051.wav', 'tiv/ANI_6053.wav']), batchNames.join(', '));
+    const batchZip = fs.readFileSync(path.join(TMP, 'batch.zip'), 'latin1');
+    check('metadata.csv records the original file name', batchZip.includes('tiv/ANI_6053.wav,Thank you,tiv,') && batchZip.includes(',clip10.wav'));
+    await page.click('#batch-close');
+    check('closing the folder returns to the start screen', await page.isVisible('#cut-empty'));
+
     await page.fill('#seq-start', 'ANI_0099');
 
     // --- Sort & convert ---

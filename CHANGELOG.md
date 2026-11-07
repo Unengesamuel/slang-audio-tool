@@ -3,6 +3,20 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.3.0 — 2026-11-07
+
+### Added
+- **Name a folder of clips** on the Cut & name page. Choose a folder (computer), select several files (phone), or drag a
+  folder onto the page. Each file becomes one clip, numbered in natural file-name order (`rec_2` before `rec_10`)
+  and named with the ID sequence or sentence list. The original file name is shown next to each clip and saved in `metadata.csv`.
+- **Close** button for an open recording, and **Close folder** for a folder, to return to the start screen.
+
+### Changed
+- The start screen offers two clear choices: *Cut a long recording* or *Name a folder of clips*.
+
+### Fixed
+- Closing a recording straight after an edit could lose that last edit (saving now happens immediately on close).
+
 ## 1.2.0 — 2026-11-07
 
 ### Added

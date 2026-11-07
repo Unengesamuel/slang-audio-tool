@@ -87,6 +87,24 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 - **Delete** a clip that shouldn't be there. The names (or IDs) of the clips after it shift up by one, so they stay in order.
 - If you type a name yourself, that clip keeps your name even if the sentence list changes.
 
+### Naming a folder of clips that are already cut
+
+Use this when every file already holds **one sentence**, and you just need to name them in ID order and convert them to WAV.
+
+1. On **Cut & name**, under **Clip names**, choose **ID sequence** and type the first ID, e.g. `ANI_6051`.
+2. On the start screen, under **Name a folder of clips**:
+   - **Computer:** press **Choose folder** and pick the folder, or drag the folder onto the page.
+   - **Phone:** press **Choose files**, open the folder and select all the clips. Phones can't pick a whole folder.
+3. Each file becomes one clip. They are numbered in **file-name order**, the way a person counts: `rec_2` comes before
+   `rec_10`. The original file name is shown next to each clip. Check that the order matches your Airtable list.
+   - To skip a file, select it and press the bin icon. The IDs after it move up by one.
+   - To give one clip a different ID, select it and type in **Name**.
+4. Press **Export clips**. The ZIP contains `ANI_6051.wav`, `ANI_6052.wav`… plus `metadata.csv`, which lists the
+   original file name next to each ID. Then use **Continue from the last export** to carry on with the next folder.
+5. Press **Close folder** to go back to the start screen.
+
+> Your original files are never changed or deleted. The app only reads them and makes renamed WAV copies in the ZIP.
+
 ### Sorting mixed English / Tiv files
 
 1. Go to **Sort & convert** and click **Choose files** (or **Choose folder** on a laptop).

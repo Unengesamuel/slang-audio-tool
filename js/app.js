@@ -88,6 +88,8 @@
       file: null, buffer: null, samples: null, sr: 0, duration: 0, peaks: null,
       segments: [], selected: -1, playhead: 0, markIn: null,
       viewStart: 0, viewDur: 1, noise: null, profile: null, key: null,
+      // batch = true when a folder of ready-cut clips is open: every clip has its own `buffer` and `source` file
+      batch: false, batchName: '',
     },
     sort: { items: [], nextId: 1 },
   };
@@ -96,9 +98,10 @@
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) { saved = {}; }
   let saveTimer;
-  function save() {
+  /** Save to this browser. Normally waits 0.3 s so typing doesn't save on every key; save(true) saves right away. */
+  function save(now) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
+    const run = () => {
       saved.settings = S.settings;
       saved.sentencesText = $('sentences').value;
       saved.defaultLang = $('default-lang').value;
@@ -117,7 +120,8 @@
         for (const k of keys.slice(20)) delete saved.files[k];
       }
       try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) { /* storage full or blocked */ }
-    }, 300);
+    };
+    if (now) run(); else saveTimer = setTimeout(run, 300);
   }
 
   // ------------------------------------------------------------------ player
@@ -389,12 +393,111 @@
   const cutTab = $('tab-cut');
   cutTab.addEventListener('dragover', (e) => { e.preventDefault(); cutTab.classList.add('drop'); });
   cutTab.addEventListener('dragleave', (e) => { if (e.target === cutTab) cutTab.classList.remove('drop'); });
-  cutTab.addEventListener('drop', (e) => {
+  cutTab.addEventListener('drop', async (e) => {
     e.preventDefault();
     cutTab.classList.remove('drop');
-    const f = [...e.dataTransfer.files].find((x) => AUDIO_EXT.test(x.name) || (x.type || '').startsWith('audio/'));
-    if (f) loadCutFile(f); else toast('That is not an audio file.');
+    const files = (await droppedFiles(e.dataTransfer)).filter(isAudio);
+    if (!files.length) return toast('That is not an audio file.');
+    // one file = a long recording to cut; several files or a folder = clips to name
+    if (files.length === 1 && !files[0].fromFolder) loadCutFile(files[0]);
+    else loadCutBatch(files, files[0].fromFolder || 'Dropped files');
   });
+  $('cut-folder').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    const folder = files.length && files[0].webkitRelativePath ? files[0].webkitRelativePath.split('/')[0] : 'Folder';
+    loadCutBatch(files, folder);
+  });
+  $('cut-files').addEventListener('change', (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    loadCutBatch(files, files.length === 1 ? files[0].name : files.length + ' files');
+  });
+  /** Back to the start screen. A closed recording's clips are remembered and come back when it is reopened. */
+  function closeCut() {
+    player.stop();
+    save(true); // write now, while S.cut still describes the recording being closed
+    Object.assign(S.cut, { batch: false, segments: [], selected: -1, file: null, key: null, buffer: null, samples: null, peaks: null, markIn: null });
+    $('cut-batch').hidden = true;
+    $('cut-editor').hidden = true;
+    $('cut-empty').hidden = false;
+    renderSegments();
+  }
+  $('batch-close').addEventListener('click', closeCut);
+  $('cut-close').addEventListener('click', closeCut);
+
+  const isAudio = (f) => AUDIO_EXT.test(f.name) || (f.type || '').startsWith('audio/');
+  /** Natural order: clip2 before clip10, so the ID sequence follows the team's numbering. */
+  const naturalCompare = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+  /** Files from a drag & drop, including the contents of dropped folders. */
+  async function droppedFiles(dt) {
+    const entries = [...(dt.items || [])].map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if (!entries.length || !entries.some((en) => en.isDirectory)) return [...dt.files];
+    const out = [];
+    const walk = async (entry, root) => {
+      if (entry.isFile) {
+        const f = await new Promise((res, rej) => entry.file(res, rej));
+        f.relPath = entry.fullPath.replace(/^\//, '');
+        f.fromFolder = root;
+        out.push(f);
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        let batch;
+        do {
+          batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+          for (const child of batch) await walk(child, root);
+        } while (batch.length);
+      }
+    };
+    for (const en of entries) await walk(en, en.isDirectory ? en.name : 'Dropped files');
+    return out;
+  }
+
+  /** Open many short files at once. Each file becomes one clip, named by the ID sequence or sentence list. */
+  async function loadCutBatch(fileList, label) {
+    const files = fileList.filter(isAudio);
+    const pathOf = (f) => f.relPath || f.webkitRelativePath || f.name;
+    files.sort((a, b) => naturalCompare(pathOf(a), pathOf(b)));
+    if (!files.length) return toast('No audio files found in that selection.');
+    player.stop();
+    const segs = [];
+    let failed = 0;
+    for (let i = 0; i < files.length; i++) {
+      busy(`Reading ${i + 1} of ${files.length}: ${files[i].name}`, i / files.length);
+      await sleep(0);
+      try {
+        const buffer = await SAT.audio.decodeFile(files[i], S.settings.rate);
+        segs.push({ start: 0, end: buffer.duration, buffer, source: pathOf(files[i]), name: '', lang: '', customName: false, customLang: false });
+      } catch (err) {
+        console.warn('decode failed', files[i].name, err);
+        failed++;
+      }
+    }
+    done();
+    const c = S.cut;
+    Object.assign(c, {
+      batch: true, batchName: label, segments: segs, selected: segs.length ? 0 : -1,
+      file: null, buffer: null, samples: null, peaks: null, key: null, markIn: null, noise: null, profile: null,
+    });
+    $('cut-empty').hidden = true;
+    $('cut-editor').hidden = true;
+    $('cut-batch').hidden = false;
+    $('batch-name').textContent = label;
+    $('batch-info').textContent = `${segs.length} clip${segs.length === 1 ? '' : 's'}, in file-name order` +
+      (S.naming.mode === 'sequence' ? '' : ' — tip: choose “ID sequence” under Clip names');
+    syncAuto();
+    renderSegments();
+    if (failed) toast(`${failed} file(s) could not be opened and were skipped.`, 6000);
+    else toast(`Loaded ${segs.length} clips.`);
+  }
+
+  /** The audio for one clip: its own file in folder mode, or a slice of the long recording. */
+  function clipAudio(seg) {
+    if (seg.buffer) return { samples: seg.buffer.getChannelData(0), sr: seg.buffer.sampleRate, ownFile: true };
+    const c = S.cut;
+    return { samples: c.samples.slice(Math.floor(seg.start * c.sr), Math.ceil(seg.end * c.sr)), sr: c.sr, ownFile: false };
+  }
 
   async function loadCutFile(f) {
     player.stop();
@@ -417,6 +520,8 @@
       c.viewDur = c.duration;
       c.noise = null;
       c.profile = null;
+      c.batch = false;
+      $('cut-batch').hidden = true;
       c.key = f.name + '|' + f.size;
       const prev = saved.files && saved.files[c.key];
       c.segments = prev ? prev.segments.map((s) => Object.assign({}, s)) : [];
@@ -452,6 +557,7 @@
 
   // ------------------------------------------------------------------ cut: segments model
   function sortSegments() {
+    if (S.cut.batch) return; // folder clips keep their file-name order
     const sel = S.cut.segments[S.cut.selected];
     S.cut.segments.sort((a, b) => a.start - b.start);
     S.cut.selected = sel ? S.cut.segments.indexOf(sel) : -1;
@@ -519,6 +625,7 @@
           <button class="play-sm" data-play-seg="${i}" aria-label="Play clip ${i + 1}">${icon('play')}</button>
           <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
           ${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}
+          ${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}
           <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
         </li>`;
       })
@@ -533,6 +640,9 @@
       if (document.activeElement !== $('seg-lang')) $('seg-lang').value = seg.lang;
       if (document.activeElement !== $('seg-start')) $('seg-start').value = seg.start.toFixed(2);
       if (document.activeElement !== $('seg-end')) $('seg-end').value = seg.end.toFixed(2);
+      $('seg-edges').hidden = !!seg.buffer; // a whole file has no start/end to adjust
+      $('seg-source').hidden = !seg.source;
+      $('seg-source').textContent = seg.source ? 'Original file: ' + seg.source : '';
     }
     updatePlayButtons();
   }
@@ -558,10 +668,12 @@
     if (S.settings.preview) {
       busy('Preparing preview…');
       await sleep(10);
-      const slice = c.samples.slice(Math.floor(seg.start * c.sr), Math.ceil(seg.end * c.sr));
-      const out = await SAT.audio.process(slice, c.sr, Object.assign({}, S.settings, { rate: 0 }), await cutProfile());
+      const a = clipAudio(seg);
+      const out = await SAT.audio.process(a.samples, a.sr, Object.assign({}, S.settings, { rate: 0 }), a.ownFile ? null : await cutProfile());
       done();
       player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'segprev');
+    } else if (seg.buffer) {
+      player.play(seg.buffer, 0, null, 'segprev'); // 'segprev': don't move the long recording's playhead
     } else {
       player.play(c.buffer, seg.start, seg.end, 'seg');
       startTick();
@@ -576,8 +688,8 @@
     if (!seg) return;
     busy('Making WAV…');
     await sleep(10);
-    const slice = c.samples.slice(Math.floor(seg.start * c.sr), Math.ceil(seg.end * c.sr));
-    const wav = await SAT.audio.render(slice, c.sr, S.settings, await cutProfile());
+    const a = clipAudio(seg);
+    const wav = await SAT.audio.render(a.samples, a.sr, S.settings, a.ownFile ? null : await cutProfile());
     done();
     const base = buildName(S.settings.template, { name: seg.name, n: String(c.selected + 1).padStart(3, '0'), lang: seg.lang }) || 'clip_' + (c.selected + 1);
     download(new Blob([wav], { type: 'audio/wav' }), base + '.wav');
@@ -626,7 +738,7 @@
     })
   );
   $('btn-clear-segs').addEventListener('click', () => {
-    if (!S.cut.segments.length || !confirm('Delete all clips for this recording?')) return;
+    if (!S.cut.segments.length || !confirm(S.cut.batch ? 'Remove all clips from the list? Your files are not deleted.' : 'Delete all clips for this recording?')) return;
     S.cut.segments = [];
     S.cut.selected = -1;
     renderSegments();
@@ -764,13 +876,13 @@
     try {
       busy('Preparing…', 0);
       await sleep(20);
-      const profile = await cutProfile();
+      const profile = c.batch ? null : await cutProfile(); // folder clips each learn their own noise
       for (let i = 0; i < c.segments.length; i++) {
         const s = c.segments[i];
         busy(`Exporting clip ${i + 1} of ${c.segments.length}…`, i / c.segments.length);
         await sleep(0);
-        const slice = c.samples.slice(Math.floor(s.start * c.sr), Math.ceil(s.end * c.sr));
-        const wav = await SAT.audio.render(slice, c.sr, S.settings, profile);
+        const a = clipAudio(s);
+        const wav = await SAT.audio.render(a.samples, a.sr, S.settings, a.ownFile ? null : profile);
         const base = buildName(S.settings.template, { name: s.name, n: String(i + 1).padStart(3, '0'), lang: s.lang }) || 'clip_' + String(i + 1).padStart(3, '0');
         const folder = S.settings.folders ? safeName(s.lang) || 'unsorted' : '';
         const path = uniquePath(used, folder, base);
@@ -778,13 +890,13 @@
         const dur = (wav.length - 44) / (S.settings.bits / 8) / S.settings.rate;
         // In ID mode the "text" column holds the sentence (if pasted); otherwise the name is the sentence.
         const text = S.naming.mode === 'sequence' ? (S.sentences[i] ? S.sentences[i].text : '') : s.name;
-        meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), c.file.name]);
+        meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), s.source || c.file.name]);
       }
       files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
       busy('Building ZIP…', 1);
       await sleep(10);
       const zip = SAT.zip.makeZip(files);
-      const base = c.file.name.replace(/\.[^.]+$/, '');
+      const base = c.batch ? c.batchName : c.file.name.replace(/\.[^.]+$/, '');
       download(zip, safeName(base) + '_clips.zip');
       if (S.naming.mode === 'sequence' && parseSeq(S.naming.start)) {
         // remember where the next recording should continue from
@@ -1013,19 +1125,19 @@
 
   // keyboard shortcuts
   document.addEventListener('keydown', (e) => {
-    if (!$('tab-cut').classList.contains('active') || !S.cut.samples) return;
+    if (!$('tab-cut').classList.contains('active') || (!S.cut.samples && !S.cut.batch)) return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const c = S.cut;
     const k = e.key;
-    if (k === ' ') { e.preventDefault(); togglePlay(); }
+    if (k === ' ') { e.preventDefault(); c.batch ? playSegment(c.selected) : togglePlay(); }
     else if (k === 's' || k === 'S' || k === '[') markStart();
     else if (k === 'e' || k === 'E' || k === ']') markEnd();
     else if (k === 'p' || k === 'P') playSegment(c.selected);
     else if (k === 'n' || k === 'N') { if (c.selected < c.segments.length - 1) { selectSegment(c.selected + 1, true); playSegment(c.selected, true); } }
     else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSegment(c.selected); }
-    else if (k === 'ArrowLeft' || k === 'ArrowRight') {
+    else if ((k === 'ArrowLeft' || k === 'ArrowRight') && c.samples && !c.batch) {
       e.preventDefault();
       const d = (e.shiftKey ? 5 : 1) * (k === 'ArrowLeft' ? -1 : 1);
       c.playhead = clamp(currentTime() + d, 0, c.duration);

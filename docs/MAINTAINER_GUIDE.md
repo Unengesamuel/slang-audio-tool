@@ -56,6 +56,20 @@ export
   → SAT.zip.makeZip([...wavs, metadata.csv]) → download
 ```
 
+### 3.1a Folder of clips ("batch mode")
+
+When the user picks a folder or several files on the Cut & name start screen, `loadCutBatch()` runs:
+
+- Files are filtered to audio, sorted with `naturalCompare` (numeric-aware, so `rec_2` < `rec_10`) and decoded one by one.
+- Each file becomes one entry in `S.cut.segments` with its **own** `buffer` and `source` (the file path), `start: 0` and
+  `end: duration`. `S.cut.batch = true`, and there is no long recording (`S.cut.samples === null`).
+- Everything else (naming via `syncAuto()`, the clip list, play, delete, export) is shared with the long-recording mode.
+  `clipAudio(seg)` returns the right audio for either mode. Folder clips use their own noise profile.
+- `sortSegments()` does nothing in batch mode, so file order is kept. The start/end editor is hidden.
+- Batch clips are **not** saved in `localStorage` (`S.cut.key` is null) because audio can't be stored there.
+- Dropped folders are read with `webkitGetAsEntry()` in `droppedFiles()`.
+- `closeCut()` (the **Close** / **Close folder** buttons) returns to the start screen. It saves right away first.
+
 ### 3.1b Naming: sentence list or ID sequence
 
 `S.naming = { mode, start, next }` (in `app.js`, section "naming").
@@ -146,6 +160,7 @@ add a check to `tests/smoke.test.js`.
 - [ ] Export, unzip, and play two WAVs. Check that the names match their sentences.
 - [ ] Turn on noise reduction plus preview and listen. The voice should not sound hollow at 18 dB.
 - [ ] Sort & convert with a handful of files. The folders should be correct.
+- [ ] Open a real folder of clips with ID sequence. The order matches the file names and the export names are right.
 - [ ] Open the app on an Android phone **and** an iPhone: the layout fits and playback works.
 - [ ] Switch the computer to dark mode and check that everything is readable.
 

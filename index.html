@@ -58,13 +58,45 @@
     <!-- ============================== CUT & NAME ============================== -->
     <section id="tab-cut" class="tabpanel active">
 
-      <label id="cut-empty" class="dropzone">
-        <input id="cut-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
-        <span class="dz-icon"><svg class="i"><use href="#i-upload"/></svg></span>
-        <strong>Open a recording</strong>
-        <span class="muted">Choose or drop the long audio your team sent — MP3, WAV, M4A or OGG.</span>
-        <span class="btn primary">Choose file</span>
-      </label>
+      <div id="cut-empty" class="dropzone">
+        <div class="dz-option">
+          <span class="dz-icon"><svg class="i"><use href="#i-split"/></svg></span>
+          <strong>Cut a long recording</strong>
+          <span class="muted">One file with many sentences. You split it into clips.</span>
+          <label class="btn primary file-btn">
+            <input id="cut-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+            <svg class="i"><use href="#i-file"/></svg> Choose recording
+          </label>
+        </div>
+        <div class="dz-or" aria-hidden="true"><span>or</span></div>
+        <div class="dz-option">
+          <span class="dz-icon"><svg class="i"><use href="#i-folder"/></svg></span>
+          <strong>Name a folder of clips</strong>
+          <span class="muted">One sentence per file, already cut. Each file becomes one clip.</span>
+          <div class="dz-buttons">
+            <label class="btn primary file-btn desktop-only">
+              <input id="cut-folder" type="file" webkitdirectory multiple>
+              <svg class="i"><use href="#i-folder"/></svg> Choose folder
+            </label>
+            <label class="btn file-btn">
+              <input id="cut-files" type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+              <svg class="i"><use href="#i-upload"/></svg> Choose files
+            </label>
+          </div>
+        </div>
+        <p class="dz-foot muted desktop-only">You can also drag a recording, several files or a folder onto this page.</p>
+      </div>
+
+      <div id="cut-batch" class="panel batch-head" hidden>
+        <div class="file-meta">
+          <span class="file-icon"><svg class="i"><use href="#i-folder"/></svg></span>
+          <div>
+            <div id="batch-name" class="file-name">—</div>
+            <div id="batch-info" class="sub">—</div>
+          </div>
+        </div>
+        <button id="batch-close" class="btn ghost" type="button"><svg class="i"><use href="#i-x"/></svg> Close folder</button>
+      </div>
 
       <div id="cut-editor" class="panel editor" hidden>
         <div class="editor-head">
@@ -75,10 +107,13 @@
               <div id="time" class="time">0:00.00 / 0:00.00</div>
             </div>
           </div>
-          <label class="btn ghost file-btn">
-            <input id="cut-file-2" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
-            Replace file
-          </label>
+          <div class="head-actions">
+            <label class="btn ghost file-btn">
+              <input id="cut-file-2" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+              Replace file
+            </label>
+            <button id="cut-close" class="btn ghost" type="button" title="Close this recording"><svg class="i"><use href="#i-x"/></svg> Close</button>
+          </div>
         </div>
 
         <div class="wave-wrap"><canvas id="wave" height="180"></canvas></div>
@@ -198,7 +233,8 @@
               <label>Name<input id="seg-name" type="text" spellcheck="false"></label>
               <label>Language<input id="seg-lang" type="text" list="lang-list" spellcheck="false"></label>
             </div>
-            <div class="edges">
+            <p id="seg-source" class="hint seg-source" hidden></p>
+            <div class="edges" id="seg-edges">
               <div class="edge">
                 <span class="edge-label">Start</span>
                 <div class="stepper">
@@ -321,7 +357,15 @@ tiv: tv, tiv</textarea>
           <li>Press <b>Export clips</b>. You get a ZIP of WAV files plus <code>metadata.csv</code> listing each file, its sentence and its language.</li>
         </ol>
 
-        <h3>2 · Sort mixed files into language folders</h3>
+        <h3>2 · Name a folder of clips that are already cut</h3>
+        <ol>
+          <li>Under <b>Clip names</b>, choose <b>ID sequence</b> and type the first ID, e.g. <code>ANI_6051</code>.</li>
+          <li>On the start screen, press <b>Choose folder</b> (computer) or <b>Choose files</b> and select every clip (phone). You can also drag the folder onto the page.</li>
+          <li>The files are numbered in file-name order (rec_2 comes before rec_10). The original file name is shown next to each clip so you can check.</li>
+          <li>Press <b>Export clips</b>: every file is converted to WAV and named ANI_6051, ANI_6052… <code>metadata.csv</code> lists the original file name next to each ID.</li>
+        </ol>
+
+        <h3>3 · Sort mixed files into language folders</h3>
         <ol>
           <li>On <b>Sort &amp; convert</b>, add the files (or a whole folder on a computer).</li>
           <li>Type the languages in the batch, e.g. <code>english, tiv</code>.</li>
@@ -329,7 +373,7 @@ tiv: tv, tiv</textarea>
           <li>Press <b>Convert &amp; export</b>. The ZIP has one folder per language with every file converted to WAV.</li>
         </ol>
 
-        <h3>3 · Reducing background noise</h3>
+        <h3>4 · Reducing background noise</h3>
         <p>Turn on <b>Reduce background noise</b> and <b>Preview with clean-up</b> in output settings, then play a clip to hear the result before exporting. Start between 12 and 18 dB; much higher can make voices sound hollow.</p>
 
         <h3>Keyboard shortcuts</h3>
