@@ -1,0 +1,193 @@
+# Maintainer guide
+
+This guide is for the **person who looks after the code**: fixing bugs, adding features and publishing updates.
+It assumes basic HTML/JavaScript knowledge. Everything you need to take over the project should be here or in the code comments.
+
+- For how to *use* the app, see [GETTING_STARTED.md](GETTING_STARTED.md).
+- For the history of changes, see [../CHANGELOG.md](../CHANGELOG.md).
+
+---
+
+## 1. What the app is
+
+A **static web app**: plain HTML, CSS and JavaScript files. It has:
+
+- **No server or backend.** All audio processing runs in the user's browser using the Web Audio API.
+- **No build step.** You don't need to compile or bundle anything. Edit a file, refresh the browser, done.
+- **No runtime dependencies.** No libraries are downloaded when the app runs (ZIP and CSV handling are written in-house),
+  so it works offline and nothing can break when a third-party library changes.
+- **Ordinary `<script>` tags**, not ES modules, so double-clicking `index.html` works without a web server.
+
+The only dependency is **Playwright**, which is used only by the automated test.
+
+## 2. File map
+
+```
+index.html              Page structure: every button, panel and the settings window. Also holds the icon set (<symbol>s).
+css/style.css           All styling. Colours are variables at the top (:root); dark mode is right below.
+js/app.js               User interface: state, event handlers, waveform drawing, export logic.
+js/audio.js             Audio maths: decode → mono, resample, WAV writer, silence detection, clean-up chain.
+js/denoise.js           Noise reduction (FFT + spectral gating).
+js/zip.js               Writes ZIP files (no compression). About 90 lines.
+js/csv.js               Reads CSV/TSV (Airtable exports), writes metadata.csv.
+sw.js                   Service worker: caches the app so the installed phone app works offline.
+manifest.webmanifest    Makes the app installable ("Add to Home Screen"): name, colours, icons.
+icons/                  App icon (SVG source plus PNGs generated from it).
+tests/smoke.test.js     End-to-end test in a headless browser.
+docs/                   This guide and the user guide.
+```
+
+Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → app`.
+Each file adds itself to one global object, `window.SAT` (e.g. `SAT.audio`, `SAT.denoise`), so the others can use it.
+
+## 3. How it works
+
+### 3.1 Data flow: Cut & name
+
+```
+file picked
+  → SAT.audio.decodeFile(file, sampleRate)     decode MP3/WAV/… at the chosen output rate, mix down to mono
+  → S.cut.buffer / S.cut.samples                the whole recording, held in memory once
+  → buildPeaks()                                min/max per 256 samples, so the waveform draws fast when zoomed out
+user makes clips → S.cut.segments = [{start, end, name, lang, customName, customLang}]  (seconds)
+  → syncAuto()                                  clip i gets sentence i's text/language unless the user typed their own
+export
+  → for each clip: slice samples → SAT.audio.render() → WAV bytes
+  → SAT.zip.makeZip([...wavs, metadata.csv]) → download
+```
+
+### 3.2 The clean-up chain (`SAT.audio.process`)
+
+Steps run in this order. Each one can be turned on or off in settings:
+
+1. **High-pass filter at 80 Hz**: removes rumble and handling noise. Speech has almost nothing below 80 Hz.
+2. **Noise reduction** (`denoise.js`):
+   - Learn the noise: take a stretch with no speech (the quietest 0.4–0.5 s, or a clip the user picked) and measure the
+     average level and spread of each frequency.
+   - For every ~45–65 ms slice of audio (overlapping by 75%), frequencies that are not clearly louder than the noise
+     (`mean + 1.5 × spread`) are turned down by the chosen strength (dB). The result is smoothed across neighbouring
+     frequencies and over time to avoid "watery" artefacts.
+3. **Trim silence**: cut the quiet start and end (anything 35 dB below the loudest part), keeping 80 ms of padding.
+4. **Resample** to the output rate, if the audio isn't already at that rate.
+5. **Normalise**: scale so the loudest peak is −1 dBFS.
+6. **5 ms fade in/out**: prevents clicks at the cut points.
+
+For Cut & name, one noise profile is computed for the whole recording and reused for every clip (`cutProfile()` in
+`app.js`). For Sort & convert, each file gets its own profile from its own quietest part.
+
+### 3.3 Auto-split (`SAT.audio.autoSplit`)
+
+1. Measure loudness every 10 ms.
+2. Anything above the **silence level** counts as speech.
+3. Speech separated by gaps shorter than **Shortest pause** is merged into one clip.
+4. Clips shorter than **Shortest clip** are dropped.
+5. Each clip is widened by **Padding**, but never past the midpoint of the gap to its neighbour.
+
+**Detect silence level** sets the level 30% of the way from the noise floor (10th percentile of loudness) to the
+speech level (90th percentile).
+
+### 3.4 What is saved, and where
+
+Everything is saved in the browser's `localStorage` under the key `slang-audio-tool:v1` (see `save()` in `app.js`):
+settings, the sentence text, language list, keyword rules, auto-split values, and clip positions for the 20 most
+recently opened recordings (identified by *file name + size*). **No audio is saved.**
+
+If you change the shape of the saved data in a way that is not backwards-compatible, rename the key (e.g. `:v2`).
+
+## 4. Running it while developing
+
+Any of these work:
+
+```bash
+# simplest: open the file directly
+open index.html            # Mac
+start index.html           # Windows
+
+# or with a local web server (needed to test the offline/service-worker feature)
+npm start                  # serves on http://localhost:8080
+python3 -m http.server 8080
+```
+
+To test on your phone during development, run the server on your laptop and open
+`http://<your-laptop-ip>:8080` on a phone on the same Wi-Fi. Note that installing the app and offline mode only work over
+**https** (GitHub Pages provides it).
+
+## 5. Testing
+
+### Automated test
+
+```bash
+npm install                          # once
+npx playwright install chromium      # once
+npm test
+```
+
+The test creates its own audio, opens the app in a headless browser and checks that:
+auto-split finds the right clips, clips are named from the sentence list, exports land in language folders,
+sorting by file name works, and no JavaScript errors happen. **Run it before every release.** If you add a feature,
+add a check to `tests/smoke.test.js`.
+
+### Manual checklist before a release
+
+- [ ] Open a real long MP3 from the team. Auto-split it and check that a few clips start and end cleanly.
+- [ ] Export, unzip, and play two WAVs. Check that the names match their sentences.
+- [ ] Turn on noise reduction plus preview and listen. The voice should not sound hollow at 18 dB.
+- [ ] Sort & convert with a handful of files. The folders should be correct.
+- [ ] Open the app on an Android phone **and** an iPhone: the layout fits and playback works.
+- [ ] Switch the computer to dark mode and check that everything is readable.
+
+## 6. Publishing an update
+
+The live site (GitHub Pages) serves whatever is on the published branch.
+
+1. Make your changes on a separate branch and run `npm test`.
+2. Add a line to `CHANGELOG.md` and bump `"version"` in `package.json`.
+3. **Bump the cache name in `sw.js`** (`slang-audio-tool-v2` → `v3`). This tells installed phone apps to fetch
+   the new files. If you forget, phones can keep showing the old version for a while.
+4. Merge into the published branch. GitHub Pages redeploys within a few minutes.
+
+To **roll back** a bad release, revert the merge commit on GitHub. Pages will redeploy the previous version.
+
+## 7. Common changes: where to look
+
+| I want to… | Change this |
+|---|---|
+| Change colours or the brand colour | Variables at the top of `css/style.css` (`--accent` …), plus `theme-color` in `index.html` and `manifest.webmanifest` |
+| Change the logo | `icons/icon.svg`, then regenerate `icon-192.png` and `icon-512.png` (any SVG→PNG converter) |
+| Add a sample rate option | `<select id="set-rate">` in `index.html`. Nothing else is needed. |
+| Add a setting | Add an input in the settings `<dialog>` in `index.html` → add a default to `S.settings` in `app.js` → read it in `bindSettings()` → use it in `SAT.audio.process()` |
+| Change the default language | `value="tiv"` on `#default-lang` and `value="english, tiv"` on `#languages` in `index.html` |
+| Change how file names are cleaned | `safeName()` in `app.js` |
+| Add a column to `metadata.csv` | The `meta` arrays in the two export handlers in `app.js` |
+| Tune noise reduction | `reduce()` in `js/denoise.js`. `nStd` (sensitivity) and the time-smoothing factor `0.6` are the main knobs. |
+| Change auto-split behaviour | `autoSplit()` and `suggestThreshold()` in `js/audio.js` |
+| Add an icon | Add a `<symbol id="i-name">` in the icon block of `index.html`, then use `<svg class="i"><use href="#i-name"/></svg>` |
+
+## 8. Design rules (keep the look consistent)
+
+- **One accent colour** (deep green) is used only for primary actions and "selected" states. Everything else is neutral.
+- **No emoji in the interface.** Use the line icons in `index.html` (24×24, 1.8 px stroke).
+- **Sentence case** for every label and button ("Export clips", not "Export Clips").
+- **Plain words.** Write "Reduce background noise", not "Spectral gate". Put explanations in a grey `.hint` under the control.
+- Every action must be reachable by **touch** (phone) as well as by mouse and keyboard. Keyboard shortcuts are extras only.
+- Each panel follows the same pattern: a title plus one-line description at the top, and its main action at the bottom right.
+
+## 9. Known limitations and ideas
+
+- **Memory:** the whole recording is decoded into memory as 32-bit floats at the output rate
+  (1 hour at 16 kHz ≈ 230 MB; at 48 kHz ≈ 690 MB). Very long files can crash phones. Possible fix: decode in chunks.
+- **ZIP size:** exports use plain ZIP, which has a 4 GB limit. That is far beyond normal use.
+- **Language detection is manual** (listening, file-name keywords, or alternating order). Automatic language ID for Tiv
+  would need a trained model. This could be explored with a speech model that supports Tiv.
+- **Mono only.** Stereo files are mixed down, which is normal for speech training data.
+- The browser decides how decoding and resampling are done, so results can differ very slightly between Chrome, Firefox and Safari.
+
+## 10. Decisions made, and why
+
+| Decision | Reason |
+|---|---|
+| Browser app instead of a desktop or mobile app | One codebase runs on laptop and phone with nothing to install. Updates go live by pushing to GitHub. |
+| No frameworks and no build tools | Anyone with basic web skills can maintain it, and nothing can stop working because of outdated tooling. |
+| Everything processed on the device | Privacy of recordings, no server costs, and it works offline. |
+| Decode directly at the output sample rate | Saves memory on long recordings. Clips are already at the right rate when exported. |
+| Clip names follow the sentence list unless typed by hand | Deleting or adding a clip re-aligns all the following names automatically, which matches how people work through a recording. |

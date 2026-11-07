@@ -1,0 +1,113 @@
+# Getting started
+
+This guide is for **people who use the app** to prepare audio. You don't need any programming knowledge.
+
+There are two ways to run Slang Audio. Pick the one that suits you, or set up both.
+
+| | Way A: Online link | Way B: Files on your laptop |
+|---|---|---|
+| Works on phone | Yes | No |
+| Works on laptop | Yes | Yes |
+| Needs internet | Only the first time | Only to download it |
+| Setup time | ~5 minutes, once | ~2 minutes |
+
+---
+
+## Way A: Put it online with GitHub Pages (recommended)
+
+You do this **once**. After that, anyone on the team can open the link on a phone or laptop.
+
+1. Go to the repository on GitHub: `https://github.com/unengesamuel/slang-audio-tool`
+2. Click **Settings** (the tab with the gear icon, near the top right of the repo page).
+3. In the left menu, click **Pages**.
+4. Under **Build and deployment → Source**, choose **Deploy from a branch**.
+5. Under **Branch**, choose the branch that holds the app (`main` once the work is merged, otherwise `claude/gallant-johnson-jnzlf7`). Leave the folder as **/ (root)** and click **Save**.
+6. Wait 1–2 minutes and refresh the page. A box appears at the top saying
+   **"Your site is live at https://unengesamuel.github.io/slang-audio-tool/"**.
+7. Open that link. That's the app.
+
+> **If the Pages option says you need to upgrade:** GitHub Pages is free only for **public** repositories.
+> Either make the repo public (**Settings → General → Danger Zone → Change visibility**; the repo contains only the app, never your recordings) or use Way B.
+
+### Install it on your phone
+
+1. Open the link from step 6 on your phone.
+2. **Android (Chrome):** tap the **⋮** menu → **Add to Home screen** (or **Install app**).
+   **iPhone (Safari):** tap the **Share** button → **Add to Home Screen**.
+3. A "Slang Audio" icon appears on your home screen. It opens full-screen like a normal app and keeps working without internet.
+
+### Getting updates
+
+When the code on GitHub changes, the website updates by itself within a few minutes. On your phone, close the app and open it again (sometimes twice) to get the new version.
+
+---
+
+## Way B: Run it from files on your laptop
+
+1. On the GitHub repo page, switch to the branch with the app (the branch dropdown near the top left).
+2. Click the green **Code** button → **Download ZIP**.
+3. Unzip the downloaded file (right-click → **Extract All** on Windows, or double-click on Mac).
+4. Open the unzipped folder and **double-click `index.html`**. It opens in your web browser and is ready to use.
+
+Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. Chrome, Edge and Firefox all work. Safari works too.
+
+---
+
+## Your first job: cutting a long recording
+
+1. Click the **settings pill** at the top right (it says something like `WAV · 16 kHz · 16-bit`).
+   Choose the **sample rate** your training needs. If you're not sure, ask whoever trains the model.
+   16 kHz is typical for speech recognition, 22.05 kHz for text-to-speech.
+2. On **Cut & name**, click **Choose file** and pick the long recording (or drag it onto the page).
+3. In **Sentences**, paste the sentences from Airtable, one per line, **in the order they are spoken**.
+   - In Airtable, click the first cell of the sentence column, Shift-click the last one, copy, and paste here.
+   - Or in Airtable use **Download CSV**, then click **Import Airtable CSV** here and pick the column.
+4. Make the clips, either way:
+   - **Automatic:** open **Split automatically at pauses** → **Detect silence level** → **Split recording**.
+   - **By hand:** press play, press **Mark start** when a sentence begins and **Mark end** when it ends. Repeat.
+5. Check the count at the top of **Clips**, e.g. `48 clips / 48 sentences`. If the numbers differ, some sentences
+   were merged or split. Click the clips to listen and fix them (see *Fixing clips* below).
+6. Click **Export clips**. A ZIP file downloads containing:
+   - `tiv/Good morning.wav`, `english/...` (one folder per language, if that setting is on)
+   - `metadata.csv`: a table of every file, its sentence, language and length. This is handy for importing back into Airtable.
+
+### Fixing clips
+
+- **Select** a clip in the list to see its editor.
+- **− / +** move the start or end by 0.05 seconds. **Set to playhead** moves it to where you last clicked in the waveform.
+- On the waveform you can **drag a clip's yellow edge** to move it.
+- **Delete** a clip that shouldn't be there. The names of the clips after it shift up to match the sentences.
+- If you type a name yourself, that clip keeps your name even if the sentence list changes.
+
+### Sorting mixed English / Tiv files
+
+1. Go to **Sort & convert** and click **Choose files** (or **Choose folder** on a laptop).
+2. In **Languages**, type the languages in the batch, e.g. `english, tiv`.
+3. Label each file by tapping its language button. Press ▶ to listen first. You can also use:
+   - **Detect from file names**: for names like `hello_en.mp3` or `greet_tiv.mp3`.
+   - **Alternate in order**: english, tiv, english, tiv… for recordings made in pairs.
+4. Click **Convert & export**. You get a ZIP with one folder per language, everything converted to WAV.
+
+### Cleaning up noise
+
+Open settings → **Clean-up**:
+- Switch on **Reduce background noise**. Start with strength **12–18 dB**.
+- Switch on **Preview with clean-up when playing clips**, then play a clip to hear the result before exporting.
+- If the voice starts to sound hollow or "underwater", lower the strength.
+- For a long recording with a steady hum or hiss, you can give the app a better noise sample: mark a short stretch with
+  **no talking**, select it, open **Noise sample** → **Use selected clip as noise sample**, then delete that clip.
+
+---
+
+## Questions
+
+**Is my audio uploaded anywhere?** No. Everything happens inside your browser on your device. Even when you use the online link, only the app itself is downloaded. Your recordings never leave your device.
+
+**Will I lose my work if I close the page?** Your sentences, settings and clip positions are saved in the browser.
+When you open **the same file** again, your clips come back. Exported ZIPs are normal files in your Downloads folder.
+
+**My phone struggles with a very long recording.** Phones have less memory. Use a lower sample rate (16 kHz uses the least memory), or ask the team to send recordings in parts of about 30 minutes.
+
+**A file won't open.** Try converting it to MP3 or WAV first. Most browsers can't open formats like `.wma` or `.amr`.
+
+**Something is broken.** Tell the maintainer what you clicked, what you expected, and what happened, and include a screenshot. See [MAINTAINER_GUIDE.md](MAINTAINER_GUIDE.md).

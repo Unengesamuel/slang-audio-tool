@@ -11,6 +11,7 @@
     const s = t - m * 60;
     return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
   }
+  const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|wma|aif|aiff|amr|3gp)$/i;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   function esc(s) {
@@ -153,11 +154,23 @@
     position() { return this.offset + (this.ctx.currentTime - this.startedAt); },
   });
 
+  const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
+
   function updatePlayButtons() {
-    $('btn-play').textContent = player.playing && player.owner === 'main' ? '⏸ Pause' : '▶ Play';
-    $('seg-play').textContent = player.playing && (player.owner === 'seg' || player.owner === 'segprev') ? '⏹ Stop' : '▶ Play clip';
+    const mainOn = player.playing && player.owner === 'main';
+    $('btn-play').innerHTML = icon(mainOn ? 'pause' : 'play');
+    $('btn-play').setAttribute('aria-label', mainOn ? 'Pause' : 'Play');
+    const segOn = player.playing && (player.owner === 'seg' || player.owner === 'segprev');
+    $('seg-play').innerHTML = icon(segOn ? 'stop' : 'play') + (segOn ? ' Stop' : ' Play');
+    document.querySelectorAll('[data-play-seg]').forEach((b) => {
+      const on = segOn && S.cut.selected === +b.dataset.playSeg;
+      b.innerHTML = icon(on ? 'stop' : 'play');
+      b.classList.toggle('on', on);
+    });
     document.querySelectorAll('[data-play-item]').forEach((b) => {
-      b.textContent = player.playing && player.owner === 'item' + b.dataset.playItem ? '⏹' : '▶';
+      const on = player.playing && player.owner === 'item' + b.dataset.playItem;
+      b.innerHTML = icon(on ? 'stop' : 'play');
+      b.classList.toggle('on', on);
     });
   }
 
@@ -191,11 +204,30 @@
       s.preview = $('set-preview').checked;
       $('set-strength-out').textContent = s.denoiseStrength + ' dB';
       S.cut.profile = null; // clean-up settings changed: rebuild noise fingerprint
+      updateSummary();
       save();
     };
     $('settings').querySelectorAll('input,select').forEach((el) => el.addEventListener('input', read));
-    if (window.matchMedia('(max-width: 700px)').matches && saved.settings) $('settings').open = false;
+    updateSummary();
   }
+
+  /** Short text in the top bar, e.g. "WAV · 16 kHz · 16-bit · Noise reduction" */
+  function updateSummary() {
+    const s = S.settings;
+    const parts = ['WAV', (s.rate / 1000).toString().replace(/\.0+$/, '') + ' kHz', s.bits + '-bit'];
+    if (s.denoise) parts.push('Noise reduction');
+    $('output-summary').textContent = parts.join(' · ');
+  }
+
+  function openSettings(e) {
+    if (e) e.preventDefault();
+    const d = $('settings');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  $('open-settings').addEventListener('click', openSettings);
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-open-settings]')) openSettings(e); });
+  // clicking the dark area around the settings window closes it
+  $('settings').addEventListener('click', (e) => { if (e.target === $('settings')) $('settings').close(); });
 
   // ------------------------------------------------------------------ tabs
   document.querySelectorAll('.tab').forEach((b) =>
@@ -221,7 +253,7 @@
     const bulk = $('sort-bulk-lang');
     const cur = bulk.value;
     bulk.innerHTML = languages().map((l) => `<option>${esc(l)}</option>`).join('') + '<option value="">(none)</option>';
-    if ([...bulk.options].some((o) => o.value === cur)) bulk.value = cur;
+    if (cur && [...bulk.options].some((o) => o.value === cur)) bulk.value = cur;
   }
 
   // ------------------------------------------------------------------ sentences
@@ -279,10 +311,25 @@
   $('default-lang').addEventListener('input', () => { syncAuto(); renderSegments(); refreshLangList(); save(); });
 
   // ------------------------------------------------------------------ cut: loading
-  $('cut-file').addEventListener('change', async (e) => {
+  const NOISE_AUTO_TEXT = 'Automatic — the quietest part of the recording is used to learn what the background noise sounds like.';
+  function onCutFilePicked(e) {
     const f = e.target.files[0];
     e.target.value = '';
-    if (!f) return;
+    if (f) loadCutFile(f);
+  }
+  $('cut-file').addEventListener('change', onCutFilePicked);
+  $('cut-file-2').addEventListener('change', onCutFilePicked);
+  const cutTab = $('tab-cut');
+  cutTab.addEventListener('dragover', (e) => { e.preventDefault(); cutTab.classList.add('drop'); });
+  cutTab.addEventListener('dragleave', (e) => { if (e.target === cutTab) cutTab.classList.remove('drop'); });
+  cutTab.addEventListener('drop', (e) => {
+    e.preventDefault();
+    cutTab.classList.remove('drop');
+    const f = [...e.dataTransfer.files].find((x) => AUDIO_EXT.test(x.name) || (x.type || '').startsWith('audio/'));
+    if (f) loadCutFile(f); else toast('That is not an audio file.');
+  });
+
+  async function loadCutFile(f) {
     player.stop();
     busy('Decoding ' + f.name + '…');
     await sleep(30);
@@ -307,8 +354,9 @@
       const prev = saved.files && saved.files[c.key];
       c.segments = prev ? prev.segments.map((s) => Object.assign({}, s)) : [];
       $('cut-editor').hidden = false;
-      $('cut-file-info').textContent = `${f.name} — ${fmt(c.duration)}`;
-      $('noise-info').textContent = 'Auto: the quietest part of the recording is used as the noise sample.';
+      $('cut-empty').hidden = true;
+      $('cut-file-info').textContent = f.name;
+      $('noise-info').textContent = NOISE_AUTO_TEXT;
       $('zoom').value = 0;
       syncAuto();
       renderSegments();
@@ -319,7 +367,7 @@
       toast('Could not open this file. It may be damaged or in an unsupported format.', 6000);
     }
     done();
-  });
+  }
 
   function buildPeaks(samples) {
     const block = 256;
@@ -394,19 +442,19 @@
     const list = $('seg-list');
     const n = c.segments.length;
     const ns = S.sentences.length;
-    $('seg-count').textContent = n ? `(${n} clip${n === 1 ? '' : 's'}${ns ? ' · ' + ns + ' sentences' : ''})` : '';
+    $('seg-count').textContent = n ? `${n} clip${n === 1 ? '' : 's'}${ns ? ' / ' + ns + ' sentences' : ''}` : '';
+    $('seg-empty').hidden = n > 0;
     list.innerHTML = c.segments
       .map((s, i) => {
-        const warn = !s.name ? ' <span class="warn">no name</span>' : '';
         return `<li class="${i === c.selected ? 'sel' : ''}" data-i="${i}">
-          <button class="btn sm" data-play-seg="${i}" aria-label="Play">▶</button>
-          <span class="seg-name">${esc(s.name || 'clip ' + (i + 1))}${warn}</span>
-          <span class="tag">${esc(s.lang || '—')}</span>
-          <span class="muted small">${(s.end - s.start).toFixed(1)}s</span>
+          <button class="play-sm" data-play-seg="${i}" aria-label="Play clip ${i + 1}">${icon('play')}</button>
+          <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
+          ${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}
+          <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
         </li>`;
       })
       .join('');
-    if (ns && n > ns) list.insertAdjacentHTML('beforeend', `<li class="note">⚠️ ${n - ns} more clip(s) than sentences.</li>`);
+    if (ns && n > ns) list.insertAdjacentHTML('beforeend', `<li class="note">${n - ns} more clip${n - ns === 1 ? '' : 's'} than sentences — these will be named “clip_N”.</li>`);
 
     const seg = c.segments[c.selected];
     $('seg-panel').hidden = !seg;
@@ -425,15 +473,19 @@
     const li = e.target.closest('li[data-i]');
     if (!li) return;
     const i = +li.dataset.i;
+    const wasPlayingThis = segPlaying() && S.cut.selected === i;
     selectSegment(i, true);
-    if (playBtn) playSegment(i);
+    if (playBtn) wasPlayingThis ? player.stop() : playSegment(i, true);
   });
 
-  async function playSegment(i) {
+  const segPlaying = () => player.playing && (player.owner === 'seg' || player.owner === 'segprev');
+
+  /** Play clip i. Pressing again while it plays stops it, unless `restart` is set. */
+  async function playSegment(i, restart) {
     const c = S.cut;
     const seg = c.segments[i];
     if (!seg) return;
-    if (player.playing && (player.owner === 'seg' || player.owner === 'segprev') && S.cut.selected === i) return player.stop();
+    if (!restart && segPlaying() && S.cut.selected === i) return player.stop();
     if (S.settings.preview) {
       busy('Preparing preview…');
       await sleep(10);
@@ -467,7 +519,11 @@
     seg.name = e.target.value;
     seg.customName = true;
     const li = $('seg-list').children[S.cut.selected];
-    if (li) li.querySelector('.seg-name').textContent = seg.name || 'clip ' + (S.cut.selected + 1);
+    if (li) {
+      const el = li.querySelector('.seg-name');
+      el.textContent = seg.name || 'Untitled clip';
+      el.classList.toggle('unnamed', !seg.name);
+    }
     save();
   });
   $('seg-lang').addEventListener('input', (e) => {
@@ -475,8 +531,7 @@
     if (!seg) return;
     seg.lang = e.target.value.trim();
     seg.customLang = true;
-    const li = $('seg-list').children[S.cut.selected];
-    if (li) li.querySelector('.tag').textContent = seg.lang || '—';
+    renderSegments(); // the panel's inputs keep focus; only the list is redrawn
     save();
   });
   function setEdge(edge, value) {
@@ -625,7 +680,7 @@
   $('btn-noise-auto').addEventListener('click', () => {
     S.cut.noise = null;
     S.cut.profile = null;
-    $('noise-info').textContent = 'Auto: the quietest part of the recording is used as the noise sample.';
+    $('noise-info').textContent = NOISE_AUTO_TEXT;
   });
 
   // ------------------------------------------------------------------ cut: export
@@ -891,7 +946,7 @@
     else if (k === 's' || k === 'S' || k === '[') markStart();
     else if (k === 'e' || k === 'E' || k === ']') markEnd();
     else if (k === 'p' || k === 'P') playSegment(c.selected);
-    else if (k === 'n' || k === 'N') { if (c.selected < c.segments.length - 1) { selectSegment(c.selected + 1, true); playSegment(c.selected); } }
+    else if (k === 'n' || k === 'N') { if (c.selected < c.segments.length - 1) { selectSegment(c.selected + 1, true); playSegment(c.selected, true); } }
     else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSegment(c.selected); }
     else if (k === 'ArrowLeft' || k === 'ArrowRight') {
       e.preventDefault();
@@ -904,7 +959,6 @@
   });
 
   // ------------------------------------------------------------------ sort & convert
-  const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|wma|aif|aiff|amr|3gp)$/i;
 
   async function addSortFiles(fileList) {
     const files = [...fileList].filter((f) => AUDIO_EXT.test(f.name) || (f.type || '').startsWith('audio/'));
@@ -955,23 +1009,20 @@
   function renderSort() {
     const items = S.sort.items;
     const langs = languages();
-    const counts = {};
-    items.forEach((it) => (counts[it.lang || '(none)'] = (counts[it.lang || '(none)'] || 0) + 1));
-    $('sort-count').textContent = items.length
-      ? '(' + items.length + ' files · ' + Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(', ') + ')'
-      : '';
+    renderSortCount();
+    $('sort-empty').hidden = items.length > 0;
     $('sort-list').innerHTML = items
       .map((it) => `<li data-id="${it.id}" class="${it.lang ? '' : 'untagged'}">
-        <div class="row">
-          <input type="checkbox" data-sel ${it.selected ? 'checked' : ''} aria-label="Select">
-          <button class="btn sm" data-play-item="${it.id}" aria-label="Play">▶</button>
-          <input type="text" class="item-name" data-name value="${esc(it.name)}" spellcheck="false">
-          <span class="muted small">${it.buffer.duration.toFixed(1)}s</span>
-          <button class="btn sm danger" data-remove aria-label="Remove">✕</button>
+        <div class="file-row">
+          <input type="checkbox" data-sel ${it.selected ? 'checked' : ''} aria-label="Select ${esc(it.name)}">
+          <button class="play-sm" data-play-item="${it.id}" aria-label="Play">${icon('play')}</button>
+          <input type="text" class="item-name" data-name value="${esc(it.name)}" spellcheck="false" aria-label="File name">
+          <span class="dur">${it.buffer.duration.toFixed(1)}s</span>
+          <button class="icon-btn danger" data-remove aria-label="Remove from list" title="Remove from list">${icon('x')}</button>
         </div>
-        <div class="row wrap chips">
+        <div class="file-sub">
           ${langs.map((l) => `<button class="chip ${it.lang === l ? 'on' : ''}" data-lang="${esc(l)}">${esc(l)}</button>`).join('')}
-          <span class="muted small orig" title="${esc(it.path)}">${esc(it.path)}</span>
+          <span class="orig" title="${esc(it.path)}">${esc(it.path)}</span>
         </div>
       </li>`)
       .join('');
@@ -986,7 +1037,7 @@
   $('sort-list').addEventListener('click', async (e) => {
     const it = itemOf(e.target);
     if (!it) return;
-    if (e.target.matches('[data-play-item]')) {
+    if (e.target.closest('[data-play-item]')) {
       if (player.playing && player.owner === 'item' + it.id) return player.stop();
       if (S.settings.preview) {
         busy('Preparing preview…');
@@ -1001,16 +1052,19 @@
       li.classList.toggle('untagged', !it.lang);
       li.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('on', b.dataset.lang === it.lang));
       renderSortCount();
-    } else if (e.target.matches('[data-remove]')) {
+    } else if (e.target.closest('[data-remove]')) {
       if (player.owner === 'item' + it.id) player.stop();
       S.sort.items.splice(S.sort.items.indexOf(it), 1);
       renderSort();
     }
   });
   function renderSortCount() {
+    const items = S.sort.items;
+    if (!items.length) { $('sort-count').textContent = ''; return; }
     const counts = {};
-    S.sort.items.forEach((it) => (counts[it.lang || '(none)'] = (counts[it.lang || '(none)'] || 0) + 1));
-    $('sort-count').textContent = '(' + S.sort.items.length + ' files · ' + Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join(', ') + ')';
+    items.forEach((it) => (counts[it.lang || 'unlabelled'] = (counts[it.lang || 'unlabelled'] || 0) + 1));
+    $('sort-count').textContent = `${items.length} file${items.length === 1 ? '' : 's'} · ` +
+      Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ');
   }
   $('sort-list').addEventListener('input', (e) => {
     const it = itemOf(e.target);

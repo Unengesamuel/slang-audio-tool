@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to Slang Audio. Newest first.
+When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
+
+## 1.1.0 — 2026-11-07
+
+### Changed
+- New interface design: neutral colours with a single green accent, line icons instead of emoji, and cleaner panels.
+- Output settings moved into a window opened from the summary pill in the top bar (e.g. `WAV · 16 kHz · 16-bit`).
+- Empty states: a drop area for the recording, and messages shown when there are no clips or files yet.
+- Phone layout: tabs span the full width, the Start/End buttons fit the screen, and settings slide up from the bottom.
+
+### Added
+- Drag and drop a recording onto the Cut & name page. "Replace file" button.
+- Automated end-to-end test (`npm test`).
+- Documentation: `docs/GETTING_STARTED.md` (users) and `docs/MAINTAINER_GUIDE.md` (developers).
+
+### Fixed
+- Pressing play on a different clip while one was playing stopped playback instead of switching clips.
+- Pressing **N** (next clip) while a clip was playing stopped playback instead of playing the next clip.
+- The CSV column picker was visible before any CSV was imported.
+- The "Label selected" language menu started on "(none)" instead of the first language.
+
+## 1.0.0 — 2026-11-07
+
+First version.
+- Cut & name: open a long recording, split it automatically at pauses or mark clips by hand, and name clips from an Airtable sentence list (paste or CSV).
+- Sort & convert: convert many files to WAV and sort them into folders by language (by hand, by file-name keywords, or in alternating order).
+- Clean-up: noise reduction, low-rumble filter, silence trimming, volume normalisation, and a preview mode.
+- Export: a ZIP of mono WAV files (16/24-bit, 16–48 kHz) plus `metadata.csv`.
+- Installable on phones, and works offline.
