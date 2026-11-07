@@ -1,5 +1,5 @@
 // Offline support: cache the app so it opens without internet once installed.
-const CACHE = 'slang-audio-tool-v2';
+const CACHE = 'slang-audio-tool-v3';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/zip.js', 'js/csv.js', 'js/denoise.js', 'js/audio.js', 'js/app.js',

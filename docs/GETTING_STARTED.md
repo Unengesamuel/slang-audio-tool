@@ -59,14 +59,22 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
    Choose the **sample rate** your training needs. If you're not sure, ask whoever trains the model.
    16 kHz is typical for speech recognition, 22.05 kHz for text-to-speech.
 2. On **Cut & name**, click **Choose file** and pick the long recording (or drag it onto the page).
-3. In **Sentences**, paste the sentences from Airtable, one per line, **in the order they are spoken**.
-   - In Airtable, click the first cell of the sentence column, Shift-click the last one, copy, and paste here.
-   - Or in Airtable use **Download CSV**, then click **Import Airtable CSV** here and pick the column.
+3. Under **Clip names**, choose how the clips should be named:
+   - **ID sequence** (e.g. `ANI_6051`, `ANI_6052`, `ANI_6053`…): type the **first ID** for this recording. Each next clip
+     counts up by one. Leading zeros are kept, so `ANI_0099` is followed by `ANI_0100`.
+     - After you export, a link appears: **Continue from the last export: start at ANI_6064**. Press it before your
+       next recording so numbering carries on.
+     - Optional: also paste the sentences. They are then saved next to each ID in `metadata.csv`.
+   - **Sentence list:** paste the sentences from Airtable, one per line, **in the order they are spoken**.
+     - In Airtable, click the first cell of the sentence column, Shift-click the last one, copy, and paste here.
+     - Or in Airtable use **Download CSV**, then click **Import Airtable CSV** here and pick the column.
 4. Make the clips, either way:
    - **Automatic:** open **Split automatically at pauses** → **Detect silence level** → **Split recording**.
    - **By hand:** press play, press **Mark start** when a sentence begins and **Mark end** when it ends. Repeat.
-5. Check the count at the top of **Clips**, e.g. `48 clips / 48 sentences`. If the numbers differ, some sentences
-   were merged or split. Click the clips to listen and fix them (see *Fixing clips* below).
+5. Check the clips. With a sentence list, the count at the top of **Clips** must match, e.g. `48 clips / 48 sentences`.
+   With an ID sequence, check the last clip has the ID you expect (e.g. if the recording covers ANI_6051 to ANI_6098,
+   there should be 48 clips). If the numbers are off, some sentences were merged or split. Click the clips to listen
+   and fix them (see *Fixing clips* below).
 6. Click **Export clips**. A ZIP file downloads containing:
    - `tiv/Good morning.wav`, `english/...` (one folder per language, if that setting is on)
    - `metadata.csv`: a table of every file, its sentence, language and length. This is handy for importing back into Airtable.
@@ -76,7 +84,7 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 - **Select** a clip in the list to see its editor.
 - **− / +** move the start or end by 0.05 seconds. **Set to playhead** moves it to where you last clicked in the waveform.
 - On the waveform you can **drag a clip's yellow edge** to move it.
-- **Delete** a clip that shouldn't be there. The names of the clips after it shift up to match the sentences.
+- **Delete** a clip that shouldn't be there. The names (or IDs) of the clips after it shift up by one, so they stay in order.
 - If you type a name yourself, that clip keeps your name even if the sentence list changes.
 
 ### Sorting mixed English / Tiv files
@@ -86,6 +94,7 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 3. Label each file by tapping its language button. Press ▶ to listen first. You can also use:
    - **Detect from file names**: for names like `hello_en.mp3` or `greet_tiv.mp3`.
    - **Alternate in order**: english, tiv, english, tiv… for recordings made in pairs.
+   - **Rename in order**: names the files with the ID sequence (or sentence list) chosen on the Cut & name page.
 4. Click **Convert & export**. You get a ZIP with one folder per language, everything converted to WAV.
 
 ### Cleaning up noise

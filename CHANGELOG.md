@@ -3,6 +3,15 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.2.0 — 2026-11-07
+
+### Added
+- **ID sequence naming.** Under *Clip names*, choose *ID sequence* and type the first sentence ID (e.g. `ANI_6051`).
+  Clips are named `ANI_6051`, `ANI_6052`, `ANI_6053`… Leading zeros are kept.
+- After an export, a *Continue from the last export* link sets up the next recording's first ID.
+- *Sort & convert → Rename in order* uses the ID sequence too (previously only the sentence list).
+- In sequence mode, pasted sentences are saved next to each ID in `metadata.csv`.
+
 ## 1.1.0 — 2026-11-07
 
 ### Changed

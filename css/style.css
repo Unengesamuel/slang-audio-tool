@@ -227,6 +227,17 @@ label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight:
 .tool.flat { background: transparent; margin-top: .5rem; }
 .tools .tool[open] { grid-column: 1 / -1; }
 
+/* ---------- Segmented control (two or three choices) ---------- */
+.segmented { display: flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; margin-bottom: .75rem; }
+.segmented label { flex: 1; display: block; font-weight: 550; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span { display: block; text-align: center; padding: .4rem .5rem; border-radius: 7px; font-size: .88rem; color: var(--text-2); }
+.segmented input:checked + span { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
+.seq-preview { margin: .55rem 0 0; font: .85rem ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--accent); overflow-wrap: anywhere; }
+.seq-preview.error { color: var(--danger); font-family: inherit; }
+#seq-box { margin-top: 0; }
+
 /* ---------- Clip editor ---------- */
 .clip-editor { margin-top: 0; }
 .clip-editor-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }

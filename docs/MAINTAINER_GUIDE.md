@@ -50,11 +50,24 @@ file picked
   → S.cut.buffer / S.cut.samples                the whole recording, held in memory once
   → buildPeaks()                                min/max per 256 samples, so the waveform draws fast when zoomed out
 user makes clips → S.cut.segments = [{start, end, name, lang, customName, customLang}]  (seconds)
-  → syncAuto()                                  clip i gets sentence i's text/language unless the user typed their own
+  → syncAuto()                                  clip i gets nameFor(i) and sentence i's language, unless the user typed their own
 export
   → for each clip: slice samples → SAT.audio.render() → WAV bytes
   → SAT.zip.makeZip([...wavs, metadata.csv]) → download
 ```
+
+### 3.1b Naming: sentence list or ID sequence
+
+`S.naming = { mode, start, next }` (in `app.js`, section "naming").
+
+- `mode: 'sentences'` → clip i is named after line i of the sentence list.
+- `mode: 'sequence'` → clip i is named `seqId(i)`. `parseSeq('ANI_6051')` splits the ID into prefix `ANI_`,
+  number `6051` (width 4) and suffix `''`. The **last** group of digits counts up, and the width is kept as zero-padding
+  (`ANI_0099` → `ANI_0100`; `ANI_9999` → `ANI_10000`).
+- After an export in sequence mode, `next` is set to the ID after the last clip. The **Continue from the last export**
+  link copies it into the first-ID box. Nothing changes automatically, so re-exporting the same recording is safe.
+- In sequence mode, `metadata.csv`'s `text` column holds the pasted sentence for that position (or is blank).
+- **Sort & convert → Rename in order** uses the same `nameFor(i)`.
 
 ### 3.2 The clean-up chain (`SAT.audio.process`)
 
@@ -158,6 +171,8 @@ To **roll back** a bad release, revert the merge commit on GitHub. Pages will re
 | Add a setting | Add an input in the settings `<dialog>` in `index.html` → add a default to `S.settings` in `app.js` → read it in `bindSettings()` → use it in `SAT.audio.process()` |
 | Change the default language | `value="tiv"` on `#default-lang` and `value="english, tiv"` on `#languages` in `index.html` |
 | Change how file names are cleaned | `safeName()` in `app.js` |
+| Change how ID sequences count | `parseSeq()` / `seqId()` in `app.js` |
+| Change the default first ID | `value="ANI_6051"` on `#seq-start` in `index.html`, and `naming.start` in `S` in `app.js` |
 | Add a column to `metadata.csv` | The `meta` arrays in the two export handlers in `app.js` |
 | Tune noise reduction | `reduce()` in `js/denoise.js`. `nStd` (sensitivity) and the time-smoothing factor `0.6` are the main knobs. |
 | Change auto-split behaviour | `autoSplit()` and `suggestThreshold()` in `js/audio.js` |

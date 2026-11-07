@@ -99,16 +99,33 @@ function zipNames(file) {
     const cutNames = zipNames(path.join(TMP, 'cut.zip'));
     check('export puts clips in language folders', JSON.stringify(cutNames) === JSON.stringify(['english/How are you.wav', 'metadata.csv', 'tiv/Good morning.wav', 'tiv/Thank you.wav']), cutNames.join(', '));
 
+    // --- ID sequence naming (ANI_6051, ANI_6052, …) ---
+    await page.check('input[name="name-mode"][value="sequence"]', { force: true });
+    await page.fill('#seq-start', 'ANI_6051');
+    const seqClips = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
+    check('ID sequence names clips ANI_6051, ANI_6052, ANI_6053', seqClips.join('|') === 'ANI_6051|ANI_6052|ANI_6053', seqClips.join('|'));
+    [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-cut')]);
+    await dl.saveAs(path.join(TMP, 'seq.zip'));
+    const seqNames = zipNames(path.join(TMP, 'seq.zip'));
+    check('ID sequence export uses the IDs as file names', JSON.stringify(seqNames) === JSON.stringify(['english/ANI_6052.wav', 'metadata.csv', 'tiv/ANI_6051.wav', 'tiv/ANI_6053.wav']), seqNames.join(', '));
+    const cont = await page.textContent('#seq-continue');
+    check('after export it offers to continue from ANI_6054', /ANI_6054/.test(cont || ''), cont);
+    await page.fill('#seq-start', 'ANI_0099');
+
     // --- Sort & convert ---
     await page.click('[data-tab=sort]');
     await page.setInputFiles('#sort-files', shorts);
     await page.waitForFunction(() => document.querySelectorAll('#sort-list li').length === 3);
     await idle();
     await page.click('#sort-rules');
+    await page.click('#sort-names');
+    const sortIds = await page.$$eval('#sort-list [data-name]', (els) => els.map((e) => e.value));
+    check('Rename in order keeps leading zeros (ANI_0099 → ANI_0100)', sortIds.join('|') === 'ANI_0099|ANI_0100|ANI_0101', sortIds.join('|'));
     [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-sort')]);
     await dl.saveAs(path.join(TMP, 'sort.zip'));
     const sortNames = zipNames(path.join(TMP, 'sort.zip'));
-    check('files are sorted by language from their names', JSON.stringify(sortNames) === JSON.stringify(['english/hello_en.wav', 'english/thanks_eng.wav', 'metadata.csv', 'tiv/greet_tiv.wav']), sortNames.join(', '));
+    // files are listed alphabetically: greet_tiv, hello_en, thanks_eng → ANI_0099, ANI_0100, ANI_0101
+    check('files are sorted into language folders', JSON.stringify(sortNames) === JSON.stringify(['english/ANI_0100.wav', 'english/ANI_0101.wav', 'metadata.csv', 'tiv/ANI_0099.wav']), sortNames.join(', '));
 
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {

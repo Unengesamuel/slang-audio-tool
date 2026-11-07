@@ -82,6 +82,8 @@
       denoise: false, denoiseStrength: 18, highpass: true, trim: false, normalize: true, preview: false,
     },
     sentences: [], // [{text, lang}]
+    // How clips get their names: 'sentences' (from the list) or 'sequence' (ANI_6051, ANI_6052, …)
+    naming: { mode: 'sentences', start: 'ANI_6051', next: null },
     cut: {
       file: null, buffer: null, samples: null, sr: 0, duration: 0, peaks: null,
       segments: [], selected: -1, playhead: 0, markIn: null,
@@ -102,6 +104,7 @@
       saved.defaultLang = $('default-lang').value;
       saved.languages = $('languages').value;
       saved.rules = $('lang-rules').value;
+      saved.naming = S.naming;
       saved.split = { thr: $('split-thr').value, gap: $('split-gap').value, min: $('split-min').value, pad: $('split-pad').value };
       if (S.cut.key) {
         saved.files = saved.files || {};
@@ -267,7 +270,7 @@
         return { text: parts[0].trim(), lang: (parts[1] || '').trim() };
       });
     syncAuto();
-    $('sentence-count').textContent = S.sentences.length ? S.sentences.length + ' sentences' : '';
+    renderNaming();
     refreshLangList();
   }
 
@@ -309,6 +312,70 @@
   });
   $('sentences').addEventListener('input', () => { parseSentences(); renderSegments(); save(); });
   $('default-lang').addEventListener('input', () => { syncAuto(); renderSegments(); refreshLangList(); save(); });
+
+  // ------------------------------------------------------------------ naming: sentence list or ID sequence
+  /**
+   * Split an ID like "ANI_6051" into the part before the number, the number and the part after it.
+   * The LAST group of digits is the one that counts up, so "ANI2_0099" → ANI2_0100.
+   * Returns null when there is no number to count from.
+   */
+  function parseSeq(start) {
+    const m = String(start || '').trim().match(/^(.*?)(\d+)(\D*)$/);
+    if (!m) return null;
+    return { prefix: m[1], num: parseInt(m[2], 10), width: m[2].length, suffix: m[3] };
+  }
+  /** The ID for clip number i (0-based): seqId(0) = first ID, seqId(1) = the next, … */
+  function seqId(i, start) {
+    const p = parseSeq(start == null ? S.naming.start : start);
+    if (!p) return '';
+    return p.prefix + String(p.num + i).padStart(p.width, '0') + p.suffix;
+  }
+  /** The automatic name for clip i, following the chosen naming mode. */
+  function nameFor(i) {
+    if (S.naming.mode === 'sequence') return seqId(i);
+    const sent = S.sentences[i];
+    return sent ? sent.text : '';
+  }
+
+  function renderNaming() {
+    const seq = S.naming.mode === 'sequence';
+    $('seq-box').hidden = !seq;
+    $('sentences-note').hidden = !seq;
+    const preview = $('seq-preview');
+    const p = parseSeq(S.naming.start);
+    if (!seq) {
+      // nothing else to show
+    } else if (!p) {
+      preview.textContent = 'The ID needs a number at the end, e.g. ANI_6051.';
+      preview.classList.add('error');
+    } else {
+      const n = Math.max(S.cut.segments.length, 3);
+      const ids = [seqId(0), seqId(1), seqId(2)];
+      preview.textContent = ids.join(', ') + (n > 3 ? ' … ' + seqId(n - 1) : '');
+      preview.classList.remove('error');
+    }
+    const cont = $('seq-continue');
+    cont.hidden = !(seq && S.naming.next && S.naming.next !== S.naming.start);
+    if (!cont.hidden) cont.textContent = `Continue from the last export: start at ${S.naming.next}`;
+    const ns = S.sentences.length;
+    $('sentence-count').textContent = ns ? ns + ' sentence' + (ns === 1 ? '' : 's') : '';
+  }
+
+  document.querySelectorAll('input[name="name-mode"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      S.naming.mode = r.value;
+      syncAuto(); renderNaming(); renderSegments(); save();
+    })
+  );
+  $('seq-start').addEventListener('input', (e) => {
+    S.naming.start = e.target.value.trim();
+    syncAuto(); renderNaming(); renderSegments(); save();
+  });
+  $('seq-continue').addEventListener('click', () => {
+    $('seq-start').value = S.naming.start = S.naming.next;
+    syncAuto(); renderNaming(); renderSegments(); save();
+    toast('First ID set to ' + S.naming.start);
+  });
 
   // ------------------------------------------------------------------ cut: loading
   const NOISE_AUTO_TEXT = 'Automatic — the quietest part of the recording is used to learn what the background noise sounds like.';
@@ -394,7 +461,7 @@
     const def = $('default-lang').value.trim();
     S.cut.segments.forEach((s, i) => {
       const sent = S.sentences[i];
-      if (!s.customName) s.name = sent ? sent.text : '';
+      if (!s.customName) s.name = nameFor(i);
       if (!s.customLang) s.lang = (sent && sent.lang) || def;
     });
   }
@@ -442,7 +509,9 @@
     const list = $('seg-list');
     const n = c.segments.length;
     const ns = S.sentences.length;
-    $('seg-count').textContent = n ? `${n} clip${n === 1 ? '' : 's'}${ns ? ' / ' + ns + ' sentences' : ''}` : '';
+    const showSentences = ns && S.naming.mode === 'sentences';
+    $('seg-count').textContent = n ? `${n} clip${n === 1 ? '' : 's'}${showSentences ? ' / ' + ns + ' sentences' : ''}` : '';
+    if (S.naming.mode === 'sequence') renderNaming(); // keep the "… ANI_6063" preview in step with the clip count
     $('seg-empty').hidden = n > 0;
     list.innerHTML = c.segments
       .map((s, i) => {
@@ -454,7 +523,7 @@
         </li>`;
       })
       .join('');
-    if (ns && n > ns) list.insertAdjacentHTML('beforeend', `<li class="note">${n - ns} more clip${n - ns === 1 ? '' : 's'} than sentences — these will be named “clip_N”.</li>`);
+    if (showSentences && n > ns) list.insertAdjacentHTML('beforeend', `<li class="note">${n - ns} more clip${n - ns === 1 ? '' : 's'} than sentences — these will be named “clip_N”.</li>`);
 
     const seg = c.segments[c.selected];
     $('seg-panel').hidden = !seg;
@@ -707,7 +776,9 @@
         const path = uniquePath(used, folder, base);
         files.push({ path, data: wav });
         const dur = (wav.length - 44) / (S.settings.bits / 8) / S.settings.rate;
-        meta.push([path, s.name, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), c.file.name]);
+        // In ID mode the "text" column holds the sentence (if pasted); otherwise the name is the sentence.
+        const text = S.naming.mode === 'sequence' ? (S.sentences[i] ? S.sentences[i].text : '') : s.name;
+        meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), c.file.name]);
       }
       files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
       busy('Building ZIP…', 1);
@@ -715,7 +786,13 @@
       const zip = SAT.zip.makeZip(files);
       const base = c.file.name.replace(/\.[^.]+$/, '');
       download(zip, safeName(base) + '_clips.zip');
-      toast(`Exported ${c.segments.length} clips.`);
+      if (S.naming.mode === 'sequence' && parseSeq(S.naming.start)) {
+        // remember where the next recording should continue from
+        S.naming.next = seqId(c.segments.length);
+        renderNaming();
+        save();
+        toast(`Exported ${c.segments.length} clips (${seqId(0)} to ${seqId(c.segments.length - 1)}).`, 5000);
+      } else toast(`Exported ${c.segments.length} clips.`);
     } catch (err) {
       console.error(err);
       toast('Export failed: ' + err.message, 6000);
@@ -1119,14 +1196,19 @@
     toast(`Detected a language for ${hits} of ${S.sort.items.length} files.`);
   });
   $('sort-names').addEventListener('click', () => {
-    if (!S.sentences.length) return toast('Add sentences in the Cut & Name tab first.');
+    const seq = S.naming.mode === 'sequence';
+    if (seq && !parseSeq(S.naming.start)) return toast('Set a first ID with a number on the Cut & name page.');
+    if (!seq && !S.sentences.length) return toast('Add sentences on the Cut & name page first, or switch to ID sequence there.');
     const targets = S.sort.items.some((x) => x.selected) ? S.sort.items.filter((x) => x.selected) : S.sort.items;
     targets.forEach((x, i) => {
       const s = S.sentences[i];
-      if (s) { x.name = s.text; if (s.lang) x.lang = s.lang; }
+      const name = nameFor(i);
+      if (name) x.name = name;
+      if (s && s.lang) x.lang = s.lang;
     });
     renderSort();
-    if (S.sentences.length !== targets.length) toast(`Note: ${targets.length} files but ${S.sentences.length} sentences.`, 5000);
+    if (seq) toast(`Renamed ${targets.length} files: ${seqId(0)} to ${seqId(targets.length - 1)}.`, 5000);
+    else if (S.sentences.length !== targets.length) toast(`Note: ${targets.length} files but ${S.sentences.length} sentences.`, 5000);
   });
 
   $('btn-export-sort').addEventListener('click', async () => {
@@ -1164,6 +1246,9 @@
   // ------------------------------------------------------------------ init
   bindSettings();
   $('sentences').value = saved.sentencesText || '';
+  Object.assign(S.naming, saved.naming || {});
+  $('seq-start').value = S.naming.start;
+  document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === S.naming.mode));
   if (saved.defaultLang != null) $('default-lang').value = saved.defaultLang;
   if (saved.languages != null) $('languages').value = saved.languages;
   if (saved.rules != null) $('lang-rules').value = saved.rules;
