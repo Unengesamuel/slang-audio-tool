@@ -105,6 +105,43 @@ Use this when every file already holds **one sentence**, and you just need to na
 
 > Your original files are never changed or deleted. The app only reads them and makes renamed WAV copies in the ZIP.
 
+### Sending clips straight into Airtable
+
+Instead of dragging files into Airtable one by one, the app can put each clip into its row for you. It matches the
+clip's name (`ANI_6051`) to the **Sentence_ID** column.
+
+**One-time setup:**
+
+1. **Make an Attachment column** in your Airtable table for the audio, e.g. called `Audio`
+   (column menu → **Edit field** → type **Attachment**). Skip this if you already have one.
+2. **Create a personal access token**, which lets the app write to your base:
+   - Go to **airtable.com/create/tokens** → **Create token**.
+   - Name: `Slang Audio`.
+   - Scopes: add **`data.records:read`** and **`data.records:write`**.
+   - Access: add **only the base** with your sentences.
+   - Press **Create token** and copy it. Airtable shows it only once. Treat it like a password.
+
+**Each time:**
+
+1. Make your clips as usual, named with the **ID sequence**.
+2. Press **Send to Airtable** (next to *Export clips*).
+3. Fill in the window:
+   - **Airtable table link:** open the table in Airtable and copy the address from the browser bar
+     (it looks like `https://airtable.com/app…/tbl…/viw…`).
+   - **Personal access token:** paste it. Switch on *Remember the token on this device* if this is your own device.
+   - **ID column** `Sentence_ID` and **Audio column** `Audio`: spelled exactly as in Airtable.
+4. Press **Check matches**. Nothing is changed yet. The app reads the table and tells you, for example:
+   *"48 of 50 clips match a row. 2 clips have no row with that ID: ANI_7000, ANI_7001."*
+5. If some rows already have audio, choose **Skip them** (the default), **Replace audio**, or **Add another**.
+6. Press **Upload**. Each clip goes into its row. Keep the page open until it says *Done*.
+
+> **First time:** try it with 2–3 clips and check them in Airtable before sending a whole batch.
+> If something goes wrong, the window says why (wrong token, wrong column name, …). Clips that failed are listed.
+> Pressing *Upload* again only happens after a new *Check matches*, so nothing is uploaded twice by accident.
+
+Limits: each file must be under 5 MB. At 16 kHz that is about 2½ minutes per clip, far more than one sentence.
+Airtable accepts about 4–5 uploads per second, so 100 clips take roughly half a minute.
+
 ### Sorting mixed English / Tiv files
 
 1. Go to **Sort & convert** and click **Choose files** (or **Choose folder** on a laptop).

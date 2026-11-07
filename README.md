@@ -5,6 +5,7 @@ A web app for preparing **Slanguage** training audio. It runs in the browser on 
 - **Cut & name.** Split a long recording into clips (automatically at pauses, or by hand). Each clip is named after a sentence from Airtable.
 - **Sort & convert.** Turn a batch of mixed files (e.g. English and Tiv) into WAV files, with one folder per language.
 - **Clean up.** Reduce background noise, remove rumble, trim silence and even out the volume.
+- **Send to Airtable.** Upload each clip straight into the row with its Sentence_ID.
 - **Export.** Get a ZIP of mono WAV files (16 or 24-bit, 16–48 kHz) plus a `metadata.csv` listing each file's sentence and language.
 
 ## Start here

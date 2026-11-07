@@ -125,7 +125,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 1.25rem; }
 /* ---------- Form controls ---------- */
 label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 550; color: var(--text); }
 .field-top { margin-top: 1rem; }
-input[type=text], input[type=number], select, textarea {
+input[type=text], input[type=password], input[type=number], select, textarea {
   font: inherit; font-weight: 400; font-size: .92rem; color: var(--text); background: var(--surface);
   border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: .5rem .65rem; width: 100%; min-width: 0;
   transition: border-color .12s, box-shadow .12s;
@@ -323,6 +323,27 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
 .range-field { padding: .2rem 0 .5rem 2.9rem; font-weight: 450; }
 .range-field output { color: var(--text-2); font-variant-numeric: tabular-nums; }
 
+/* ---------- Send to Airtable ---------- */
+.foot-right { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.steps { margin: .2rem 0 0; padding-left: 1.2rem; font-size: .88rem; }
+.steps li { margin: .25rem 0; }
+.at-result { border-radius: var(--radius-sm); padding: .75rem .85rem; margin: .9rem 0 .3rem; font-size: .9rem; background: var(--accent-soft); }
+.at-result.error { background: var(--danger-soft); color: var(--danger); }
+.at-result ul { margin: .35rem 0 0; padding-left: 1.1rem; }
+.at-result .ids { font: .8rem ui-monospace, Menlo, monospace; overflow-wrap: anywhere; color: var(--text-2); }
+.at-progress { margin-top: .9rem; }
+.at-progress p { margin: 0 0 .4rem; font-weight: 550; font-size: .9rem; }
+.at-progress progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); }
+.at-progress progress::-webkit-progress-bar { background: var(--line); }
+.at-progress progress::-webkit-progress-value { background: var(--accent); }
+.at-progress progress::-moz-progress-bar { background: var(--accent); }
+.at-log { list-style: none; margin: .6rem 0 0; padding: 0; max-height: 180px; overflow-y: auto; font-size: .82rem; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.at-log li { padding: .3rem .6rem; border-bottom: 1px solid var(--line); }
+.at-log li:last-child { border-bottom: 0; }
+.at-log li.bad { color: var(--danger); }
+.sheet-foot .btn + .btn { margin-left: auto; }
+#airtable .sheet-foot { justify-content: flex-end; gap: .5rem; }
+
 /* ---------- Guide ---------- */
 .prose { max-width: 760px; margin: 0 auto; padding: 1.6rem 1.8rem; }
 .prose h2 { font-size: 1.35rem; }
@@ -371,6 +392,8 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   .zoom { grid-column: 1 / -1; width: 100%; margin: 0; }
   .btn.mark { padding: .7rem .5rem; }
   .edges { grid-template-columns: 1fr; }
+  .panel-foot { flex-wrap: wrap; }
+  .foot-right { width: 100%; }
   .panel-foot .btn.lg { flex: 1; }
   .sheet { width: 100vw; max-width: 100vw; max-height: 92vh; margin: auto 0 0; border-radius: 16px 16px 0 0; }
   .orig, .list .src { display: none; }

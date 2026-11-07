@@ -912,6 +912,203 @@
     done();
   });
 
+  // ------------------------------------------------------------------ send to Airtable
+  // Match each clip's name (e.g. ANI_6051) to the ID column in Airtable and upload the WAV into that row.
+  // Step 1 "Check matches" reads the table and shows what will happen; step 2 "Upload" does it.
+  let atPlan = null;      // result of the last check: [{ i, seg, id, status, record, hasAudio }]
+  let atBusy = false;
+
+  function atConfig() {
+    const { baseId, tableId } = SAT.airtable.parseLink($('at-link').value);
+    return {
+      token: $('at-token').value.trim(), baseId, table: tableId,
+      idField: $('at-id-field').value.trim(), audioField: $('at-audio-field').value.trim(),
+    };
+  }
+  function atSaveConfig() {
+    const remember = $('at-remember').checked;
+    saved.airtable = {
+      link: $('at-link').value.trim(), idField: $('at-id-field').value.trim(), audioField: $('at-audio-field').value.trim(),
+      remember, token: remember ? $('at-token').value.trim() : undefined, // the token is stored only if the user asks
+    };
+    save();
+  }
+  function atShowResult(html, isError) {
+    const r = $('at-result');
+    r.hidden = false;
+    r.className = 'at-result' + (isError ? ' error' : '');
+    r.innerHTML = html;
+    r.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function atExisting() {
+    return document.querySelector('input[name="at-existing"]:checked').value;
+  }
+  function atToUpload() {
+    if (!atPlan) return [];
+    const mode = atExisting();
+    return atPlan.filter((m) => m.status === 'match' && !(m.hasAudio && mode === 'skip'));
+  }
+  function atUpdateButton() {
+    const n = atToUpload().length;
+    $('at-upload').disabled = atBusy || !n;
+    $('at-upload').textContent = n ? `Upload ${n} clip${n === 1 ? '' : 's'}` : 'Upload';
+  }
+  function atReset() {
+    atPlan = null;
+    $('at-result').hidden = true;
+    $('at-existing-box').hidden = true;
+    $('at-log').hidden = true;
+    $('at-progress').hidden = true;
+    atUpdateButton();
+  }
+
+  $('btn-airtable').addEventListener('click', () => {
+    if (!S.cut.segments.length) return toast('No clips yet.');
+    atReset();
+    const d = $('airtable');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  });
+  ['at-link', 'at-token', 'at-id-field', 'at-audio-field'].forEach((id) =>
+    $(id).addEventListener('input', () => { atReset(); atSaveConfig(); })
+  );
+  $('at-remember').addEventListener('change', atSaveConfig);
+  document.querySelectorAll('input[name="at-existing"]').forEach((r) => r.addEventListener('change', atUpdateButton));
+  // don't let the window close in the middle of an upload
+  $('airtable').addEventListener('cancel', (e) => { if (atBusy) e.preventDefault(); });
+  $('at-form').addEventListener('submit', (e) => { if (atBusy) e.preventDefault(); });
+
+  $('at-check').addEventListener('click', async () => {
+    const cfg = atConfig();
+    atReset();
+    if (!cfg.baseId) return atShowResult('That doesn’t look like an Airtable link. Open your table in Airtable and copy the whole address from the browser bar (it contains <code>app…</code> and <code>tbl…</code>).', true);
+    if (!cfg.table) return atShowResult('The link is missing the table part (<code>tbl…</code>). Open the table itself in Airtable and copy the address again.', true);
+    if (!cfg.token) return atShowResult('Paste your personal access token. Open “How to get a token” for the steps.', true);
+    if (!cfg.idField || !cfg.audioField) return atShowResult('Fill in both column names.', true);
+
+    atBusy = true;
+    $('at-check').disabled = true;
+    $('at-progress').hidden = false;
+    $('at-progress-bar').removeAttribute('value');
+    $('at-progress-text').textContent = 'Reading rows from Airtable…';
+    try {
+      const records = await SAT.airtable.listRecords({
+        token: cfg.token, baseId: cfg.baseId, table: cfg.table, fields: [cfg.idField, cfg.audioField],
+        onPage: (n) => ($('at-progress-text').textContent = `Reading rows from Airtable… ${n}`),
+      });
+      const byId = new Map();
+      for (const r of records) {
+        const v = r.fields[cfg.idField];
+        const id = String(Array.isArray(v) ? v[0] : v == null ? '' : v).trim();
+        if (!id) continue;
+        if (!byId.has(id)) byId.set(id, []);
+        byId.get(id).push(r);
+      }
+      const seen = new Set();
+      atPlan = S.cut.segments.map((seg, i) => {
+        const id = (seg.name || '').trim();
+        const m = { i, seg, id, status: 'match', record: null, hasAudio: false };
+        if (!id) m.status = 'noname';
+        else if (seen.has(id)) m.status = 'dupclip';
+        else if (!byId.has(id)) m.status = 'nomatch';
+        else if (byId.get(id).length > 1) m.status = 'duprow';
+        else {
+          m.record = byId.get(id)[0];
+          const a = m.record.fields[cfg.audioField];
+          m.hasAudio = Array.isArray(a) && a.length > 0;
+        }
+        if (id) seen.add(id);
+        return m;
+      });
+
+      const by = (st) => atPlan.filter((m) => m.status === st);
+      const matches = by('match');
+      const withAudio = matches.filter((m) => m.hasAudio);
+      const list = (arr) => `<div class="ids">${arr.slice(0, 12).map((m) => esc(m.id || 'clip ' + (m.i + 1))).join(', ')}${arr.length > 12 ? ` … and ${arr.length - 12} more` : ''}</div>`;
+      let html = `<b>${matches.length} of ${atPlan.length} clips match a row</b> in Airtable (${records.length} rows read).<ul>`;
+      const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+      if (withAudio.length) html += `<li>${n(withAudio.length, 'of those rows already has', 'of those rows already have')} audio — choose below what to do.</li>`;
+      if (by('nomatch').length) html += `<li>${n(by('nomatch').length, 'clip has', 'clips have')} no row with that ID and will be skipped:${list(by('nomatch'))}</li>`;
+      if (by('duprow').length) html += `<li>${by('duprow').length} ID(s) appear in more than one row and will be skipped:${list(by('duprow'))}</li>`;
+      if (by('dupclip').length) html += `<li>${by('dupclip').length} clip(s) share a name with another clip and will be skipped:${list(by('dupclip'))}</li>`;
+      if (by('noname').length) html += `<li>${by('noname').length} clip(s) have no name and will be skipped.</li>`;
+      html += '</ul>';
+      if (!matches.length) {
+        html = `<b>None of the clip names match the “${esc(cfg.idField)}” column.</b><ul><li>Check the ID column name is spelled exactly as in Airtable.</li><li>Check the clips are named with the IDs (choose “ID sequence” under Clip names).</li></ul>`;
+      }
+      atShowResult(html, !matches.length);
+      $('at-existing-box').hidden = !withAudio.length;
+    } catch (err) {
+      console.error(err);
+      atShowResult(esc(err.message), true);
+    }
+    atBusy = false;
+    $('at-check').disabled = false;
+    $('at-progress').hidden = true;
+    atUpdateButton();
+  });
+
+  $('at-upload').addEventListener('click', async () => {
+    const cfg = atConfig();
+    const mode = atExisting();
+    const todo = atToUpload();
+    if (!todo.length) return;
+    const replacing = todo.filter((m) => m.hasAudio && mode === 'replace').length;
+    if (replacing && !confirm(`This removes the existing audio from ${replacing} row(s) in Airtable and uploads the new clips. Continue?`)) return;
+
+    atBusy = true;
+    $('at-check').disabled = true;
+    $('at-upload').disabled = true;
+    const log = $('at-log');
+    log.hidden = false;
+    $('at-progress').scrollIntoView({ block: 'nearest' });
+    log.innerHTML = '';
+    $('at-progress').hidden = false;
+    const addLog = (text, bad) => log.insertAdjacentHTML('afterbegin', `<li class="${bad ? 'bad' : ''}">${esc(text)}</li>`);
+    let ok = 0, failed = 0;
+    try {
+      const profile = S.cut.batch ? null : await cutProfile();
+      for (let k = 0; k < todo.length; k++) {
+        const m = todo[k];
+        $('at-progress-text').textContent = `Uploading ${k + 1} of ${todo.length}: ${m.id}`;
+        $('at-progress-bar').value = k / todo.length;
+        try {
+          const a = clipAudio(m.seg);
+          const wav = await SAT.audio.render(a.samples, a.sr, S.settings, a.ownFile ? null : profile);
+          const base = buildName(S.settings.template, { name: m.seg.name, n: String(m.i + 1).padStart(3, '0'), lang: m.seg.lang }) || m.id;
+          if (m.hasAudio && mode === 'replace') {
+            await SAT.airtable.clearField({ token: cfg.token, baseId: cfg.baseId, table: cfg.table, recordId: m.record.id, field: cfg.audioField });
+          }
+          await SAT.airtable.uploadAttachment({
+            token: cfg.token, baseId: cfg.baseId, recordId: m.record.id, field: cfg.audioField,
+            filename: base + '.wav', contentType: 'audio/wav', bytes: wav,
+          });
+          m.hasAudio = true;
+          ok++;
+          addLog(`${m.id} uploaded`);
+        } catch (err) {
+          failed++;
+          addLog(`${m.id}: ${err.message}`, true);
+          // a wrong token, missing permission or wrong table will fail for every clip, so stop early
+          if ([401, 403, 404].includes(err.status)) { addLog('Stopped: fix the problem above and try again.', true); break; }
+        }
+      }
+    } catch (err) {
+      addLog(err.message, true);
+    }
+    $('at-progress-bar').value = 1;
+    $('at-progress-text').textContent = failed ? `Uploaded ${ok} clip(s). ${failed} failed — see the list below.` : `Done. Uploaded ${ok} clip${ok === 1 ? '' : 's'} to Airtable.`;
+    if (ok && S.naming.mode === 'sequence' && parseSeq(S.naming.start)) {
+      S.naming.next = seqId(S.cut.segments.length);
+      renderNaming();
+      save();
+    }
+    atBusy = false;
+    atPlan = null; // run "Check matches" again before another upload, so nothing is uploaded twice by accident
+    $('at-check').disabled = false;
+    atUpdateButton();
+    toast(failed ? `Uploaded ${ok}, ${failed} failed.` : `Uploaded ${ok} clips to Airtable.`, 5000);
+  });
+
   // ------------------------------------------------------------------ cut: waveform canvas
   const canvas = $('wave');
   const g = canvas.getContext('2d');
@@ -1359,6 +1556,13 @@
   bindSettings();
   $('sentences').value = saved.sentencesText || '';
   Object.assign(S.naming, saved.naming || {});
+  if (saved.airtable) {
+    $('at-link').value = saved.airtable.link || '';
+    $('at-id-field').value = saved.airtable.idField || 'Sentence_ID';
+    $('at-audio-field').value = saved.airtable.audioField || 'Audio';
+    $('at-remember').checked = !!saved.airtable.remember;
+    if (saved.airtable.remember && saved.airtable.token) $('at-token').value = saved.airtable.token;
+  }
   $('seq-start').value = S.naming.start;
   document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === S.naming.mode));
   if (saved.defaultLang != null) $('default-lang').value = saved.defaultLang;

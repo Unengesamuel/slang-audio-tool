@@ -28,6 +28,7 @@ css/style.css           All styling. Colours are variables at the top (:root); d
 js/app.js               User interface: state, event handlers, waveform drawing, export logic.
 js/audio.js             Audio maths: decode → mono, resample, WAV writer, silence detection, clean-up chain.
 js/denoise.js           Noise reduction (FFT + spectral gating).
+js/airtable.js          Talks to Airtable: read rows, upload WAVs into an attachment column.
 js/zip.js               Writes ZIP files (no compression). About 90 lines.
 js/csv.js               Reads CSV/TSV (Airtable exports), writes metadata.csv.
 sw.js                   Service worker: caches the app so the installed phone app works offline.
@@ -37,7 +38,7 @@ tests/smoke.test.js     End-to-end test in a headless browser.
 docs/                   This guide and the user guide.
 ```
 
-Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → app`.
+Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → app`.
 Each file adds itself to one global object, `window.SAT` (e.g. `SAT.audio`, `SAT.denoise`), so the others can use it.
 
 ## 3. How it works
@@ -82,6 +83,28 @@ When the user picks a folder or several files on the Cut & name start screen, `l
   link copies it into the first-ID box. Nothing changes automatically, so re-exporting the same recording is safe.
 - In sequence mode, `metadata.csv`'s `text` column holds the pasted sentence for that position (or is blank).
 - **Sort & convert → Rename in order** uses the same `nameFor(i)`.
+
+### 3.1c Send to Airtable (`js/airtable.js` + "send to Airtable" section in `app.js`)
+
+- `SAT.airtable` is a thin wrapper over Airtable's Web API, called directly from the browser with the user's
+  **personal access token** (scopes `data.records:read`, `data.records:write`):
+  - `listRecords`: `GET https://api.airtable.com/v0/{baseId}/{table}?fields[]=…&pageSize=100&offset=…` (follows `offset` to read all pages).
+  - `clearField`: `PATCH …/{baseId}/{table}/{recordId}` with `{ fields: { Audio: [] } }` (used for "Replace").
+  - `uploadAttachment`: `POST https://content.airtable.com/v0/{baseId}/{recordId}/{field}/uploadAttachment` with
+    `{ contentType, filename, file: base64 }`. Max 5 MB per file. It **adds** to the cell.
+  - `request()` spaces calls ≥ 250 ms apart (Airtable allows 5/s per base), waits 30 s and retries on HTTP 429,
+    and turns 401/403/404/422 into plain-language messages. Errors carry `.status`.
+  - `parseLink()` pulls `app…` (base) and `tbl…` (table) IDs out of a pasted Airtable URL.
+- Flow in `app.js`: **Check matches** reads only the ID and audio columns, matches each clip's `name` to the ID column
+  (trimmed, exact), and builds `atPlan`. Problems (no row, duplicate rows, duplicate clip names, unnamed clips) are
+  listed and skipped. **Upload** renders each WAV with the current output settings (same as export) and uploads it.
+  It stops early on 401/403/404, and clears `atPlan` afterwards so a second upload needs a fresh check.
+- **Privacy/security:** the token is sent only to `api.airtable.com` / `content.airtable.com`. It is stored in
+  `localStorage` (`saved.airtable.token`) **only** if "Remember the token on this device" is on.
+  Advise users to scope tokens to the one base they need.
+- **Verification status:** this was built and tested against a simulated Airtable in `tests/smoke.test.js`
+  (request URLs, body, headers, the skip/replace logic). The development environment could not reach airtable.com,
+  so the first real use should be a trial with 2–3 clips. If Airtable changes the API, `js/airtable.js` is the only file to update.
 
 ### 3.2 The clean-up chain (`SAT.audio.process`)
 
@@ -161,6 +184,7 @@ add a check to `tests/smoke.test.js`.
 - [ ] Turn on noise reduction plus preview and listen. The voice should not sound hollow at 18 dB.
 - [ ] Sort & convert with a handful of files. The folders should be correct.
 - [ ] Open a real folder of clips with ID sequence. The order matches the file names and the export names are right.
+- [ ] Send 2–3 clips to a test Airtable table. They land in the right rows and play in Airtable.
 - [ ] Open the app on an Android phone **and** an iPhone: the layout fits and playback works.
 - [ ] Switch the computer to dark mode and check that everything is readable.
 

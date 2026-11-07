@@ -3,6 +3,15 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.4.0 — 2026-11-07
+
+### Added
+- **Send to Airtable.** Uploads each clip into the Airtable row whose ID column (e.g. `Sentence_ID`) matches the clip's
+  name, using a personal access token. A *Check matches* step reports matches, missing rows and rows that already have
+  audio (skip / replace / add another) before anything is uploaded. It handles Airtable's rate limit, and the token is
+  remembered only if the user chooses.
+- `js/airtable.js` (API wrapper) and simulated-Airtable checks in `npm test`.
+
 ## 1.3.0 — 2026-11-07
 
 ### Added

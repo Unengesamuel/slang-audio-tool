@@ -34,6 +34,8 @@
       <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.5" fill="currentColor"/></symbol>
       <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h12m0 0-3-3m3 3-3 3M20 13v2a3 3 0 0 1-3 3H5m0 0 3 3m-3-3 3-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -261,7 +263,10 @@
 
           <footer class="panel-foot">
             <button id="btn-clear-segs" class="btn ghost danger">Clear all</button>
-            <button id="btn-export-cut" class="btn primary lg"><svg class="i"><use href="#i-download"/></svg> Export clips</button>
+            <div class="foot-right">
+              <button id="btn-airtable" class="btn lg"><svg class="i"><use href="#i-table"/></svg> Send to Airtable</button>
+              <button id="btn-export-cut" class="btn primary lg"><svg class="i"><use href="#i-download"/></svg> Export clips</button>
+            </div>
           </footer>
         </section>
       </div>
@@ -365,6 +370,9 @@ tiv: tv, tiv</textarea>
           <li>Press <b>Export clips</b>: every file is converted to WAV and named ANI_6051, ANI_6052… <code>metadata.csv</code> lists the original file name next to each ID.</li>
         </ol>
 
+        <h3>Send clips straight into Airtable</h3>
+        <p>Press <b>Send to Airtable</b> next to <i>Export clips</i>. Paste your table's link and a personal access token, press <b>Check matches</b> to see which clips match a <code>Sentence_ID</code>, then <b>Upload</b>. Each clip goes into its own row. Try 2–3 clips the first time. Full steps, including how to create the token, are in the user guide (<code>docs/GETTING_STARTED.md</code>).</p>
+
         <h3>3 · Sort mixed files into language folders</h3>
         <ol>
           <li>On <b>Sort &amp; convert</b>, add the files (or a whole folder on a computer).</li>
@@ -452,6 +460,75 @@ tiv: tv, tiv</textarea>
     </form>
   </dialog>
 
+  <!-- ============================== SEND TO AIRTABLE ============================== -->
+  <dialog id="airtable" class="sheet" aria-labelledby="at-title">
+    <form method="dialog" class="sheet-inner" id="at-form">
+      <header class="sheet-head">
+        <h2 id="at-title">Send to Airtable</h2>
+        <button class="icon-btn" value="close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+      </header>
+
+      <div class="sheet-body">
+        <p class="hint">Each clip is uploaded into the row whose ID matches the clip's name — <b>ANI_6051.wav</b> goes into the row where Sentence_ID is <b>ANI_6051</b>. The audio goes straight from this device to Airtable.</p>
+
+        <fieldset>
+          <legend>Connection</legend>
+          <label>Airtable table link
+            <input id="at-link" type="text" placeholder="https://airtable.com/app…/tbl…" spellcheck="false" autocomplete="off">
+          </label>
+          <p class="hint">Open the table in Airtable and copy the address from the browser's address bar.</p>
+          <label>Personal access token
+            <input id="at-token" type="password" placeholder="pat…" spellcheck="false" autocomplete="off">
+          </label>
+          <details class="tool flat">
+            <summary>How to get a token <svg class="i chev"><use href="#i-chevron"/></svg></summary>
+            <div class="tool-body">
+              <ol class="steps">
+                <li>Go to <a href="https://airtable.com/create/tokens" target="_blank" rel="noopener">airtable.com/create/tokens</a> and press <b>Create token</b>.</li>
+                <li>Name it, e.g. “Slang Audio”.</li>
+                <li>Scopes: add <code>data.records:read</code> and <code>data.records:write</code>.</li>
+                <li>Access: add only the base with your sentences.</li>
+                <li>Press <b>Create token</b>, copy it and paste it above. Airtable shows it only once.</li>
+              </ol>
+            </div>
+          </details>
+          <label class="switch"><input id="at-remember" type="checkbox"><span></span> Remember the token on this device</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Columns</legend>
+          <div class="fields">
+            <label>ID column<input id="at-id-field" type="text" value="Sentence_ID" spellcheck="false"></label>
+            <label>Audio column<input id="at-audio-field" type="text" value="Audio" spellcheck="false"></label>
+          </div>
+          <p class="hint">Type the column names exactly as they appear in Airtable. The audio column must be an <b>Attachment</b> column.</p>
+        </fieldset>
+
+        <div id="at-result" class="at-result" hidden></div>
+
+        <fieldset id="at-existing-box" hidden>
+          <legend>Rows that already have audio</legend>
+          <div class="segmented" role="radiogroup" aria-label="Rows that already have audio">
+            <label><input type="radio" name="at-existing" value="skip" checked><span>Skip them</span></label>
+            <label><input type="radio" name="at-existing" value="replace"><span>Replace audio</span></label>
+            <label><input type="radio" name="at-existing" value="add"><span>Add another</span></label>
+          </div>
+        </fieldset>
+
+        <div id="at-progress" class="at-progress" hidden>
+          <p id="at-progress-text"></p>
+          <progress id="at-progress-bar" max="1" value="0"></progress>
+        </div>
+        <ul id="at-log" class="at-log" hidden></ul>
+      </div>
+
+      <footer class="sheet-foot">
+        <button id="at-check" class="btn" type="button">Check matches</button>
+        <button id="at-upload" class="btn primary" type="button" disabled>Upload</button>
+      </footer>
+    </form>
+  </dialog>
+
   <datalist id="lang-list"></datalist>
 
   <div id="overlay" class="overlay" hidden>
@@ -466,6 +543,7 @@ tiv: tv, tiv</textarea>
   <script src="js/csv.js"></script>
   <script src="js/denoise.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/airtable.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

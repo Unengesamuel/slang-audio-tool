@@ -131,6 +131,50 @@ function zipNames(file) {
     check('folder export renames files to the IDs', JSON.stringify(batchNames) === JSON.stringify(['english/ANI_6052.wav', 'metadata.csv', 'tiv/ANI_6051.wav', 'tiv/ANI_6053.wav']), batchNames.join(', '));
     const batchZip = fs.readFileSync(path.join(TMP, 'batch.zip'), 'latin1');
     check('metadata.csv records the original file name', batchZip.includes('tiv/ANI_6053.wav,Thank you,tiv,') && batchZip.includes(',clip10.wav'));
+    // --- Send to Airtable (against a simulated Airtable; no real network) ---
+    const BASE = 'appTESTBASE000001', TABLE = 'tblTESTTABLE00001';
+    const calls = [];
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS' };
+    await page.route(/https:\/\/(api|content)\.airtable\.com\/.*/, async (route) => {
+      const req = route.request();
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      calls.push({ method: req.method(), url: req.url(), auth: req.headers()['authorization'], body: req.postData() });
+      const json = (obj) => route.fulfill({ status: 200, headers: Object.assign({ 'Content-Type': 'application/json' }, cors), body: JSON.stringify(obj) });
+      if (req.method() === 'GET') {
+        return json({ records: [
+          { id: 'rec1', fields: { Sentence_ID: 'ANI_6051' } },
+          { id: 'rec2', fields: { Sentence_ID: 'ANI_6052', Audio: [{ id: 'att1', filename: 'old.wav' }] } },
+          { id: 'rec4', fields: { Sentence_ID: 'ANI_6054' } },
+          { id: 'rec5', fields: {} },
+        ] });
+      }
+      return json({ id: 'recX', fields: {} });
+    });
+    page.on('dialog', (d) => d.accept());
+    await page.click('#btn-airtable');
+    await page.fill('#at-link', `https://airtable.com/${BASE}/${TABLE}/viwSOMEVIEW000001?blocks=hide`);
+    await page.fill('#at-token', 'patTEST.secret');
+    await page.click('#at-check');
+    await page.waitForSelector('#at-result:not([hidden])');
+    const result = await page.textContent('#at-result');
+    check('Airtable check: 2 of 3 clips match, 1 has no row', /2 of 3 clips match/.test(result) && /no row with that ID/.test(result) && /ANI_6053/.test(result), result);
+    check('Airtable check: rows with audio are skipped by default', (await page.textContent('#at-upload')) === 'Upload 1 clip');
+    await page.click('text=Replace audio');
+    check('Airtable check: choosing Replace includes them', (await page.textContent('#at-upload')) === 'Upload 2 clips');
+    await page.click('#at-upload');
+    await page.waitForFunction(() => /Done\. Uploaded 2/.test(document.getElementById('at-progress-text').textContent), null, { timeout: 15000 });
+    const uploads = calls.filter((c) => c.method === 'POST');
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    const sent = uploads.map((c) => c.url.split('/')[5] + ':' + JSON.parse(c.body).filename).join(', ');
+    check('Airtable upload: each WAV goes to the row with its ID', sent === 'rec1:ANI_6051.wav, rec2:ANI_6052.wav', sent);
+    check('Airtable upload: uses the uploadAttachment endpoint', uploads.every((c) => c.url === `https://content.airtable.com/v0/${BASE}/${c.url.split('/')[5]}/Audio/uploadAttachment`), uploads.map((c) => c.url).join(' '));
+    check('Airtable upload: files are real WAVs', uploads.every((c) => Buffer.from(JSON.parse(c.body).file, 'base64').toString('ascii', 0, 4) === 'RIFF'));
+    check('Airtable upload: Replace empties the old audio first', patches.length === 1 && patches[0].url.endsWith(`/${BASE}/${TABLE}/rec2`) && patches[0].body === JSON.stringify({ fields: { Audio: [] } }), JSON.stringify(patches));
+    check('Airtable: the token is only sent to Airtable, with every call', calls.length > 0 && calls.every((c) => c.auth === 'Bearer patTEST.secret'));
+    const listUrl = new URL(calls.find((c) => c.method === 'GET').url);
+    check('Airtable: only the ID and audio columns are read', listUrl.searchParams.getAll('fields[]').join(',') === 'Sentence_ID,Audio', listUrl.search);
+    await page.keyboard.press('Escape');
+
     await page.click('#batch-close');
     check('closing the folder returns to the start screen', await page.isVisible('#cut-empty'));
 
