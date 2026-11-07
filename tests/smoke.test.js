@@ -49,6 +49,14 @@ const clipFiles = ['clip10', 'clip1', 'clip2'].map((n) => {
   writeWav(f, 0.8, 22050, () => true);
   return f;
 });
+// a folder of files that are already named with IDs (as if unzipped from an earlier export), with sub-folders
+const namedDir = path.join(TMP, 'named');
+fs.mkdirSync(path.join(namedDir, 'english'), { recursive: true });
+const namedFiles = ['english/ANI_6062.wav', 'ANI_6061.wav'].map((n) => {
+  const f = path.join(namedDir, n);
+  writeWav(f, 0.6, 16000, () => true);
+  return f;
+});
 const shorts = ['hello_en', 'greet_tiv', 'thanks_eng'].map((n) => {
   const f = path.join(TMP, n + '.wav');
   writeWav(f, 1, 44100, () => true);
@@ -146,6 +154,8 @@ function zipNames(file) {
           { id: 'rec2', fields: { Sentence_ID: 'ANI_6052', Audio: [{ id: 'att1', filename: 'old.wav' }] } },
           { id: 'rec4', fields: { Sentence_ID: 'ANI_6054' } },
           { id: 'rec5', fields: {} },
+          { id: 'rec61', fields: { Sentence_ID: 'ANI_6061' } },
+          { id: 'rec62', fields: { Sentence_ID: 'ANI_6062' } },
         ] });
       }
       return json({ id: 'recX', fields: {} });
@@ -177,6 +187,35 @@ function zipNames(file) {
 
     await page.click('#batch-close');
     check('closing the folder returns to the start screen', await page.isVisible('#cut-empty'));
+
+    // --- A folder of files already named with IDs → keep the names → send originals to Airtable ---
+    await page.setInputFiles('#cut-folder', namedDir); // the real "Choose folder" button
+    await page.waitForSelector('#cut-batch:not([hidden])');
+    await idle();
+    check('already-named files: offers "Keep file names"', await page.isVisible('#batch-keep-names'));
+    await page.click('#batch-keep-names');
+    const kept = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
+    check('"File names" mode keeps the names (ANI_6061, ANI_6062)', kept.join('|') === 'ANI_6061|ANI_6062', kept.join('|'));
+    const langs = await page.$$eval('#seg-list li[data-i] .tag', (els) => els.map((e) => e.textContent));
+    check('a language sub-folder sets the language (english/ANI_6062 → english)', langs.join('|') === 'tiv|english', langs.join('|'));
+    calls.length = 0;
+    await page.click('#btn-airtable');
+    check('Airtable: "upload originals" is on for a folder of WAVs', await page.isChecked('#at-original'));
+    await page.click('#at-check');
+    await page.waitForFunction(() => /2 of 2 clips match/.test(document.getElementById('at-result').textContent));
+    await page.click('#at-upload');
+    await page.waitForFunction(() => /Done\. Uploaded 2/.test(document.getElementById('at-progress-text').textContent), null, { timeout: 15000 });
+    const orig = calls.filter((c) => c.method === 'POST').map((c) => ({ rec: c.url.split('/')[5], body: JSON.parse(c.body) }));
+    const sameBytes = orig.length === 2 && orig.every((o) => {
+      const src = o.body.filename === 'ANI_6061.wav' ? namedFiles[1] : namedFiles[0];
+      return o.body.file === fs.readFileSync(src).toString('base64');
+    });
+    check('Airtable: original files are uploaded byte-for-byte to the right rows',
+      sameBytes && orig.map((o) => o.rec + ':' + o.body.filename).join(',') === 'rec61:ANI_6061.wav,rec62:ANI_6062.wav',
+      orig.map((o) => o.rec + ':' + o.body.filename).join(','));
+    await page.keyboard.press('Escape');
+    await page.click('#batch-close');
+    await page.check('input[name="name-mode"][value="sequence"]', { force: true });
 
     await page.fill('#seq-start', 'ANI_0099');
 

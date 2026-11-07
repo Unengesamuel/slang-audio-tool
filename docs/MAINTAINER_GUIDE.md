@@ -61,7 +61,10 @@ export
 
 When the user picks a folder or several files on the Cut & name start screen, `loadCutBatch()` runs:
 
-- Files are filtered to audio, sorted with `naturalCompare` (numeric-aware, so `rec_2` < `rec_10`) and decoded one by one.
+- Files are filtered to audio, sorted by **file name** with `naturalCompare` (numeric-aware, so `rec_2` < `rec_10`;
+  folder path only breaks ties) and decoded one by one. The `File` object is kept on `seg.file`.
+- A file in a sub-folder of the chosen folder (`root/english/x.wav`) gets `seg.folderLang = 'english'`, which
+  `syncAuto()` uses as its language unless the sentence list or the user says otherwise.
 - Each file becomes one entry in `S.cut.segments` with its **own** `buffer` and `source` (the file path), `start: 0` and
   `end: duration`. `S.cut.batch = true`, and there is no long recording (`S.cut.samples === null`).
 - Everything else (naming via `syncAuto()`, the clip list, play, delete, export) is shared with the long-recording mode.
@@ -76,6 +79,9 @@ When the user picks a folder or several files on the Cut & name start screen, `l
 `S.naming = { mode, start, next }` (in `app.js`, section "naming").
 
 - `mode: 'sentences'` → clip i is named after line i of the sentence list.
+- `mode: 'files'` → each clip keeps its file's name without the extension (`baseName(seg.source)`). This only applies to
+  folder (batch) clips. When ≥ 80% of a folder's file names look like IDs (`looksLikeId`), the folder header offers
+  **Keep file names**, which switches to this mode.
 - `mode: 'sequence'` → clip i is named `seqId(i)`. `parseSeq('ANI_6051')` splits the ID into prefix `ANI_`,
   number `6051` (width 4) and suffix `''`. The **last** group of digits counts up, and the width is kept as zero-padding
   (`ANI_0099` → `ANI_0100`; `ANI_9999` → `ANI_10000`).
@@ -97,7 +103,8 @@ When the user picks a folder or several files on the Cut & name start screen, `l
   - `parseLink()` pulls `app…` (base) and `tbl…` (table) IDs out of a pasted Airtable URL.
 - Flow in `app.js`: **Check matches** reads only the ID and audio columns, matches each clip's `name` to the ID column
   (trimmed, exact), and builds `atPlan`. Problems (no row, duplicate rows, duplicate clip names, unnamed clips) are
-  listed and skipped. **Upload** renders each WAV with the current output settings (same as export) and uploads it.
+  listed and skipped. For a folder, **Upload the original files unchanged** (`#at-original`, on by default when every
+  file is `.wav`) sends `seg.file`'s bytes as they are. Otherwise **Upload** renders each WAV with the current output settings (same as export) and uploads it.
   It stops early on 401/403/404, and clears `atPlan` afterwards so a second upload needs a fresh check.
 - **Privacy/security:** the token is sent only to `api.airtable.com` / `content.airtable.com`. It is stored in
   `localStorage` (`saved.airtable.token`) **only** if "Remember the token on this device" is on.

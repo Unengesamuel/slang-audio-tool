@@ -74,7 +74,7 @@
         <div class="dz-option">
           <span class="dz-icon"><svg class="i"><use href="#i-folder"/></svg></span>
           <strong>Name a folder of clips</strong>
-          <span class="muted">One sentence per file, already cut. Each file becomes one clip.</span>
+          <span class="muted">One sentence per file, already cut. Each file becomes one clip — name them, convert them, or send them to Airtable.</span>
           <div class="dz-buttons">
             <label class="btn primary file-btn desktop-only">
               <input id="cut-folder" type="file" webkitdirectory multiple>
@@ -97,6 +97,7 @@
             <div id="batch-info" class="sub">—</div>
           </div>
         </div>
+        <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
         <button id="batch-close" class="btn ghost" type="button"><svg class="i"><use href="#i-x"/></svg> Close folder</button>
       </div>
 
@@ -180,6 +181,7 @@
           <div class="segmented" role="radiogroup" aria-label="Name clips from">
             <label><input type="radio" name="name-mode" value="sentences" checked><span>Sentence list</span></label>
             <label><input type="radio" name="name-mode" value="sequence"><span>ID sequence</span></label>
+            <label><input type="radio" name="name-mode" value="files"><span>File names</span></label>
           </div>
 
           <div id="seq-box" class="subpanel" hidden>
@@ -189,6 +191,11 @@
             <p id="seq-preview" class="seq-preview"></p>
             <p class="hint">Clip 1 gets this ID and each next clip counts up by one. Leading zeros are kept (ANI_0099 → ANI_0100).</p>
             <button id="seq-continue" class="link-btn" type="button" hidden></button>
+          </div>
+
+          <div id="files-box" class="subpanel" hidden>
+            <p class="hint" style="margin:0">Each clip keeps the name of its file — <b>ANI_6051.wav</b> stays <b>ANI_6051</b>. Use this for a folder of files that are already named, for example to send them to Airtable.</p>
+            <p id="files-note" class="hint" hidden>File names only apply to a folder of clips. Choose a folder on the start screen.</p>
           </div>
 
           <p id="sentences-note" class="hint" hidden>Optional: paste the sentences too and they are saved next to each ID in <code>metadata.csv</code>.</p>
@@ -371,7 +378,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Send clips straight into Airtable</h3>
-        <p>Press <b>Send to Airtable</b> next to <i>Export clips</i>. Paste your table's link and a personal access token, press <b>Check matches</b> to see which clips match a <code>Sentence_ID</code>, then <b>Upload</b>. Each clip goes into its own row. Try 2–3 clips the first time. Full steps, including how to create the token, are in the user guide (<code>docs/GETTING_STARTED.md</code>).</p>
+        <p>Press <b>Send to Airtable</b> next to <i>Export clips</i>. Paste your table's link and a personal access token, press <b>Check matches</b> to see which clips match a <code>Sentence_ID</code>, then <b>Upload</b>. Each clip goes into its own row. To send a folder of files that are already named (e.g. <code>ANI_6051.wav</code>), choose the folder on the start screen, press <b>Keep file names</b>, then <b>Send to Airtable</b>. Try 2–3 clips the first time. Full steps, including how to create the token, are in the user guide (<code>docs/GETTING_STARTED.md</code>).</p>
 
         <h3>3 · Sort mixed files into language folders</h3>
         <ol>
@@ -502,6 +509,12 @@ tiv: tv, tiv</textarea>
             <label>Audio column<input id="at-audio-field" type="text" value="Audio" spellcheck="false"></label>
           </div>
           <p class="hint">Type the column names exactly as they appear in Airtable. The audio column must be an <b>Attachment</b> column.</p>
+        </fieldset>
+
+        <fieldset id="at-original-box" hidden>
+          <legend>Files</legend>
+          <label class="switch"><input id="at-original" type="checkbox"><span></span> Upload the original files unchanged</label>
+          <p class="hint">On: each file is sent exactly as it is in the folder — best for files you already exported from this app. Off: files are converted with the output settings first (WAV, sample rate, clean-up).</p>
         </fieldset>
 
         <div id="at-result" class="at-result" hidden></div>

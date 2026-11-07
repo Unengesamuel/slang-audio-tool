@@ -11,6 +11,7 @@
     const s = t - m * 60;
     return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2);
   }
+  const AUDIO_TYPES = { '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.webm': 'audio/webm' };
   const AUDIO_EXT = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|webm|wma|aif|aiff|amr|3gp)$/i;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -335,14 +336,31 @@
     return p.prefix + String(p.num + i).padStart(p.width, '0') + p.suffix;
   }
   /** The automatic name for clip i, following the chosen naming mode. */
-  function nameFor(i) {
+  /** File name without folder or extension: "clips/tiv/ANI_6051.wav" → "ANI_6051" */
+  const baseName = (p) => String(p || '').split('/').pop().replace(/\.[^.]+$/, '');
+  /** Does this look like a sentence ID (letters, then _ or -, then digits), e.g. ANI_6051? */
+  const looksLikeId = (n) => /^[A-Za-z][A-Za-z0-9]*[_-]\d+$/.test(n);
+
+  /**
+   * The automatic name for clip i, following the chosen naming mode.
+   * `source` (optional) is the clip's original file path, used by the "File names" mode.
+   */
+  function nameFor(i, source) {
     if (S.naming.mode === 'sequence') return seqId(i);
+    if (S.naming.mode === 'files') {
+      const src = source !== undefined ? source : S.cut.segments[i] && S.cut.segments[i].source;
+      return baseName(src);
+    }
     const sent = S.sentences[i];
     return sent ? sent.text : '';
   }
 
   function renderNaming() {
     const seq = S.naming.mode === 'sequence';
+    const files = S.naming.mode === 'files';
+    $('files-box').hidden = !files;
+    $('files-note').hidden = !files || S.cut.batch;
+    $('batch-keep-names').hidden = files || !batchLooksNamed();
     $('seq-box').hidden = !seq;
     $('sentences-note').hidden = !seq;
     const preview = $('seq-preview');
@@ -368,7 +386,7 @@
   document.querySelectorAll('input[name="name-mode"]').forEach((r) =>
     r.addEventListener('change', () => {
       S.naming.mode = r.value;
-      syncAuto(); renderNaming(); renderSegments(); save();
+      syncAuto(); renderNaming(); renderSegments(); if (S.cut.batch) renderBatchInfo(); save();
     })
   );
   $('seq-start').addEventListener('input', (e) => {
@@ -458,7 +476,8 @@
   async function loadCutBatch(fileList, label) {
     const files = fileList.filter(isAudio);
     const pathOf = (f) => f.relPath || f.webkitRelativePath || f.name;
-    files.sort((a, b) => naturalCompare(pathOf(a), pathOf(b)));
+    // order by file name (so tiv/ANI_6051 comes before english/ANI_6052), then by folder
+    files.sort((a, b) => naturalCompare(a.name, b.name) || naturalCompare(pathOf(a), pathOf(b)));
     if (!files.length) return toast('No audio files found in that selection.');
     player.stop();
     const segs = [];
@@ -468,7 +487,11 @@
       await sleep(0);
       try {
         const buffer = await SAT.audio.decodeFile(files[i], S.settings.rate);
-        segs.push({ start: 0, end: buffer.duration, buffer, source: pathOf(files[i]), name: '', lang: '', customName: false, customLang: false });
+        // a file inside a sub-folder of the chosen folder (e.g. "clips/english/ANI_6052.wav") takes the
+        // sub-folder's name as its language — that is how this app's own exports are laid out
+        const parts = pathOf(files[i]).split('/');
+        const folderLang = parts.length >= 3 ? parts[parts.length - 2] : '';
+        segs.push({ start: 0, end: buffer.duration, buffer, file: files[i], source: pathOf(files[i]), folderLang, name: '', lang: '', customName: false, customLang: false });
       } catch (err) {
         console.warn('decode failed', files[i].name, err);
         failed++;
@@ -484,13 +507,33 @@
     $('cut-editor').hidden = true;
     $('cut-batch').hidden = false;
     $('batch-name').textContent = label;
-    $('batch-info').textContent = `${segs.length} clip${segs.length === 1 ? '' : 's'}, in file-name order` +
-      (S.naming.mode === 'sequence' ? '' : ' — tip: choose “ID sequence” under Clip names');
     syncAuto();
+    renderBatchInfo();
     renderSegments();
     if (failed) toast(`${failed} file(s) could not be opened and were skipped.`, 6000);
     else toast(`Loaded ${segs.length} clips.`);
   }
+
+  /** True when most files in the open folder are already named like IDs (ANI_6051.wav …). */
+  function batchLooksNamed() {
+    const segs = S.cut.batch ? S.cut.segments : [];
+    if (!segs.length) return false;
+    return segs.filter((s) => looksLikeId(baseName(s.source))).length >= segs.length * 0.8;
+  }
+  function renderBatchInfo() {
+    const n = S.cut.segments.length;
+    let info = `${n} clip${n === 1 ? '' : 's'}, in file-name order`;
+    if (S.naming.mode !== 'files' && batchLooksNamed()) info += ' — these files are already named like IDs';
+    else if (S.naming.mode === 'sentences') info += ' — tip: choose “ID sequence” or “File names” under Clip names';
+    $('batch-info').textContent = info;
+    renderNaming();
+  }
+  $('batch-keep-names').addEventListener('click', () => {
+    S.naming.mode = 'files';
+    document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === 'files'));
+    syncAuto(); renderNaming(); renderSegments(); renderBatchInfo(); save();
+    toast('Clips now keep their file names.');
+  });
 
   /** The audio for one clip: its own file in folder mode, or a slice of the long recording. */
   function clipAudio(seg) {
@@ -567,8 +610,8 @@
     const def = $('default-lang').value.trim();
     S.cut.segments.forEach((s, i) => {
       const sent = S.sentences[i];
-      if (!s.customName) s.name = nameFor(i);
-      if (!s.customLang) s.lang = (sent && sent.lang) || def;
+      if (!s.customName) s.name = nameFor(i, s.source);
+      if (!s.customLang) s.lang = (sent && sent.lang) || s.folderLang || def;
     });
   }
   function addSegment(start, end) {
@@ -617,7 +660,7 @@
     const ns = S.sentences.length;
     const showSentences = ns && S.naming.mode === 'sentences';
     $('seg-count').textContent = n ? `${n} clip${n === 1 ? '' : 's'}${showSentences ? ' / ' + ns + ' sentences' : ''}` : '';
-    if (S.naming.mode === 'sequence') renderNaming(); // keep the "… ANI_6063" preview in step with the clip count
+    renderNaming(); // keep the "… ANI_6063" preview and hints in step with the clips
     $('seg-empty').hidden = n > 0;
     list.innerHTML = c.segments
       .map((s, i) => {
@@ -888,8 +931,8 @@
         const path = uniquePath(used, folder, base);
         files.push({ path, data: wav });
         const dur = (wav.length - 44) / (S.settings.bits / 8) / S.settings.rate;
-        // In ID mode the "text" column holds the sentence (if pasted); otherwise the name is the sentence.
-        const text = S.naming.mode === 'sequence' ? (S.sentences[i] ? S.sentences[i].text : '') : s.name;
+        // In ID / file-name mode the "text" column holds the sentence (if pasted); otherwise the name is the sentence.
+        const text = S.naming.mode !== 'sentences' ? (S.sentences[i] ? S.sentences[i].text : '') : s.name;
         meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), s.source || c.file.name]);
       }
       files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
@@ -965,6 +1008,10 @@
   $('btn-airtable').addEventListener('click', () => {
     if (!S.cut.segments.length) return toast('No clips yet.');
     atReset();
+    // "original files" only makes sense for a folder; default on when every file is already a WAV
+    const batch = S.cut.batch;
+    $('at-original-box').hidden = !batch;
+    $('at-original').checked = batch && S.cut.segments.every((s) => s.file && /\.wav$/i.test(s.file.name));
     const d = $('airtable');
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   });
@@ -1050,6 +1097,7 @@
   $('at-upload').addEventListener('click', async () => {
     const cfg = atConfig();
     const mode = atExisting();
+    const original = S.cut.batch && $('at-original').checked;
     const todo = atToUpload();
     if (!todo.length) return;
     const replacing = todo.filter((m) => m.hasAudio && mode === 'replace').length;
@@ -1072,15 +1120,25 @@
         $('at-progress-text').textContent = `Uploading ${k + 1} of ${todo.length}: ${m.id}`;
         $('at-progress-bar').value = k / todo.length;
         try {
-          const a = clipAudio(m.seg);
-          const wav = await SAT.audio.render(a.samples, a.sr, S.settings, a.ownFile ? null : profile);
-          const base = buildName(S.settings.template, { name: m.seg.name, n: String(m.i + 1).padStart(3, '0'), lang: m.seg.lang }) || m.id;
+          let bytes, filename, contentType;
+          if (original && m.seg.file) {
+            // send the file exactly as it is in the folder
+            bytes = new Uint8Array(await m.seg.file.arrayBuffer());
+            const ext = (m.seg.file.name.match(/\.[^.]+$/) || ['.wav'])[0].toLowerCase();
+            filename = (safeName(m.seg.name) || m.id) + ext;
+            contentType = m.seg.file.type || AUDIO_TYPES[ext] || 'application/octet-stream';
+          } else {
+            const a = clipAudio(m.seg);
+            bytes = await SAT.audio.render(a.samples, a.sr, S.settings, a.ownFile ? null : profile);
+            filename = (buildName(S.settings.template, { name: m.seg.name, n: String(m.i + 1).padStart(3, '0'), lang: m.seg.lang }) || m.id) + '.wav';
+            contentType = 'audio/wav';
+          }
           if (m.hasAudio && mode === 'replace') {
             await SAT.airtable.clearField({ token: cfg.token, baseId: cfg.baseId, table: cfg.table, recordId: m.record.id, field: cfg.audioField });
           }
           await SAT.airtable.uploadAttachment({
             token: cfg.token, baseId: cfg.baseId, recordId: m.record.id, field: cfg.audioField,
-            filename: base + '.wav', contentType: 'audio/wav', bytes: wav,
+            filename, contentType, bytes,
           });
           m.hasAudio = true;
           ok++;
@@ -1511,7 +1569,7 @@
     const targets = S.sort.items.some((x) => x.selected) ? S.sort.items.filter((x) => x.selected) : S.sort.items;
     targets.forEach((x, i) => {
       const s = S.sentences[i];
-      const name = nameFor(i);
+      const name = nameFor(i, x.path);
       if (name) x.name = name;
       if (s && s.lang) x.lang = s.lang;
     });

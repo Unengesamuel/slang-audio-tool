@@ -105,6 +105,21 @@ Use this when every file already holds **one sentence**, and you just need to na
 
 > Your original files are never changed or deleted. The app only reads them and makes renamed WAV copies in the ZIP.
 
+### Sending a folder from your laptop to Airtable
+
+Use this when you already have a folder of files named with IDs (`ANI_6051.wav`, `ANI_6052.wav`, …), for example
+an export from this app that you unzipped, or files your team named.
+
+1. On **Cut & name**, press **Choose folder** and pick the folder. You can also drag the folder onto the page.
+   Sub-folders are included.
+2. The app notices the files are already named like IDs and shows **Keep file names** at the top. Press it.
+   (Or choose **File names** under *Clip names* yourself.) Each clip now keeps its file's name.
+   - Files inside a language sub-folder (`english/`, `tiv/`) get that language automatically.
+3. Press **Send to Airtable**, then **Check matches**, then **Upload**, as described in the next section.
+   - **Upload the original files unchanged** is switched on automatically when every file is a WAV.
+     The files go to Airtable exactly as they are, with no second round of clean-up. Switch it off to convert them with
+     your output settings first (e.g. MP3 → WAV).
+
 ### Sending clips straight into Airtable
 
 Instead of dragging files into Airtable one by one, the app can put each clip into its row for you. It matches the
@@ -123,7 +138,7 @@ clip's name (`ANI_6051`) to the **Sentence_ID** column.
 
 **Each time:**
 
-1. Make your clips as usual, named with the **ID sequence**.
+1. Make your clips as usual, named with the **ID sequence**, or open a folder of already-named files (see above).
 2. Press **Send to Airtable** (next to *Export clips*).
 3. Fill in the window:
    - **Airtable table link:** open the table in Airtable and copy the address from the browser bar

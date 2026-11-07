@@ -3,6 +3,20 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.5.0 — 2026-11-07
+
+### Added
+- **"File names" naming mode**: clips keep their file's name (`ANI_6051.wav` → `ANI_6051`). Use it to send a folder of
+  already-named files from your laptop to Airtable. The folder header offers **Keep file names** automatically when the
+  files look like IDs.
+- **Upload the original files unchanged** option in *Send to Airtable* (on by default for folders of WAVs), so
+  exported audio isn't processed twice.
+- Files in language sub-folders (e.g. `english/`, as in this app's exports) get that language automatically.
+
+### Changed
+- Folder clips are ordered by file name, then by folder (previously by full path).
+- In ID-sequence and file-name modes, `metadata.csv`'s `text` column holds the pasted sentence, if any.
+
 ## 1.4.0 — 2026-11-07
 
 ### Added
