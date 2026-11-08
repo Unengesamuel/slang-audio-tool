@@ -94,13 +94,15 @@ When the user picks a folder or several files on the Cut & name start screen, `l
 
 - `SAT.airtable` is a thin wrapper over Airtable's Web API, called directly from the browser with the user's
   **personal access token** (scopes `data.records:read`, `data.records:write`):
-  - `listRecords`: `GET https://api.airtable.com/v0/{baseId}/{table}?fields[]=…&pageSize=100&offset=…` (follows `offset` to read all pages).
+  - `listRecords`: `GET https://api.airtable.com/v0/{baseId}/{table}?fields[]=…&view=viw…&pageSize=100&offset=…` (follows `offset` to read all pages).
+    With `view`, Airtable returns only the rows visible in that view (its filters apply).
   - `clearField`: `PATCH …/{baseId}/{table}/{recordId}` with `{ fields: { Audio: [] } }` (used for "Replace").
   - `uploadAttachment`: `POST https://content.airtable.com/v0/{baseId}/{recordId}/{field}/uploadAttachment` with
     `{ contentType, filename, file: base64 }`. Max 5 MB per file. It **adds** to the cell.
   - `request()` spaces calls ≥ 250 ms apart (Airtable allows 5/s per base), waits 30 s and retries on HTTP 429,
     and turns 401/403/404/422 into plain-language messages. Errors carry `.status`.
-  - `parseLink()` pulls `app…` (base) and `tbl…` (table) IDs out of a pasted Airtable URL.
+  - `parseLink()` pulls `app…` (base), `tbl…` (table) and `viw…` (view) IDs out of a pasted Airtable URL.
+    The **Only fill rows in this view** switch (`#at-use-view`, on by default) decides whether the view is passed on.
 - Flow in `app.js`: **Check matches** reads only the ID and audio columns, matches each clip's `name` to the ID column
   (trimmed, exact), and builds `atPlan`. Problems (no row, duplicate rows, duplicate clip names, unnamed clips) are
   listed and skipped. For a folder, **Upload the original files unchanged** (`#at-original`, on by default when every

@@ -378,7 +378,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Send clips straight into Airtable</h3>
-        <p>Press <b>Send to Airtable</b> next to <i>Export clips</i>. Paste your table's link and a personal access token, press <b>Check matches</b> to see which clips match a <code>Sentence_ID</code>, then <b>Upload</b>. Each clip goes into its own row. To send a folder of files that are already named (e.g. <code>ANI_6051.wav</code>), choose the folder on the start screen, press <b>Keep file names</b>, then <b>Send to Airtable</b>. Try 2–3 clips the first time. Full steps, including how to create the token, are in the user guide (<code>docs/GETTING_STARTED.md</code>).</p>
+        <p>Press <b>Send to Airtable</b> next to <i>Export clips</i>. In Airtable, open the view you want to fill (e.g. <i>Education</i>) and paste its link and a personal access token, press <b>Check matches</b> to see which clips match a <code>Sentence_ID</code>, then <b>Upload</b>. Each clip goes into its own row. To send a folder of files that are already named (e.g. <code>ANI_6051.wav</code>), choose the folder on the start screen, press <b>Keep file names</b>, then <b>Send to Airtable</b>. Try 2–3 clips the first time. Full steps, including how to create the token, are in the user guide (<code>docs/GETTING_STARTED.md</code>).</p>
 
         <h3>3 · Sort mixed files into language folders</h3>
         <ol>
@@ -476,14 +476,16 @@ tiv: tv, tiv</textarea>
       </header>
 
       <div class="sheet-body">
-        <p class="hint">Each clip is uploaded into the row whose ID matches the clip's name — <b>ANI_6051.wav</b> goes into the row where Sentence_ID is <b>ANI_6051</b>. The audio goes straight from this device to Airtable.</p>
+        <p class="hint">Each clip is uploaded into the row whose ID matches the clip's name — <b>ANI_6051.wav</b> goes into the row where Sentence_ID is <b>ANI_6051</b>, in the view you choose. The audio goes straight from this device to Airtable.</p>
 
         <fieldset>
           <legend>Connection</legend>
-          <label>Airtable table link
-            <input id="at-link" type="text" placeholder="https://airtable.com/app…/tbl…" spellcheck="false" autocomplete="off">
+          <label>Airtable view link
+            <input id="at-link" type="text" placeholder="https://airtable.com/app…/tbl…/viw…" spellcheck="false" autocomplete="off">
           </label>
-          <p class="hint">Open the table in Airtable and copy the address from the browser's address bar.</p>
+          <p class="hint">In Airtable, open the view you want to fill (for example <i>Education</i> or <i>Healthcare</i>) and copy the address from the browser's address bar.</p>
+          <p id="at-link-info" class="link-info" hidden></p>
+          <label id="at-use-view-row" class="switch" hidden><input id="at-use-view" type="checkbox" checked><span></span> Only fill rows in this view</label>
           <label>Personal access token
             <input id="at-token" type="password" placeholder="pat…" spellcheck="false" autocomplete="off">
           </label>
@@ -506,7 +508,7 @@ tiv: tv, tiv</textarea>
           <legend>Columns</legend>
           <div class="fields">
             <label>ID column<input id="at-id-field" type="text" value="Sentence_ID" spellcheck="false"></label>
-            <label>Audio column<input id="at-audio-field" type="text" value="Audio" spellcheck="false"></label>
+            <label>Audio column<input id="at-audio-field" type="text" value="Audio_File" spellcheck="false"></label>
           </div>
           <p class="hint">Type the column names exactly as they appear in Airtable. The audio column must be an <b>Attachment</b> column.</p>
         </fieldset>

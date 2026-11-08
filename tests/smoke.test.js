@@ -164,6 +164,9 @@ function zipNames(file) {
     await page.click('#btn-airtable');
     await page.fill('#at-link', `https://airtable.com/${BASE}/${TABLE}/viwSOMEVIEW000001?blocks=hide`);
     await page.fill('#at-token', 'patTEST.secret');
+    check('Airtable: the default audio column is Audio_File', (await page.inputValue('#at-audio-field')) === 'Audio_File');
+    await page.fill('#at-audio-field', 'Audio'); // the simulated table calls it "Audio"
+    check('Airtable: the view in the link is recognised', /viwSOMEVIEW000001/.test(await page.textContent('#at-link-info')));
     await page.click('#at-check');
     await page.waitForSelector('#at-result:not([hidden])');
     const result = await page.textContent('#at-result');
@@ -183,6 +186,14 @@ function zipNames(file) {
     check('Airtable: the token is only sent to Airtable, with every call', calls.length > 0 && calls.every((c) => c.auth === 'Bearer patTEST.secret'));
     const listUrl = new URL(calls.find((c) => c.method === 'GET').url);
     check('Airtable: only the ID and audio columns are read', listUrl.searchParams.getAll('fields[]').join(',') === 'Sentence_ID,Audio', listUrl.search);
+    check('Airtable: only rows in the view from the link are read', listUrl.searchParams.get('view') === 'viwSOMEVIEW000001', listUrl.search);
+    calls.length = 0;
+    await page.click('#at-use-view-row'); // the toggle switch: turn "only this view" off
+    await page.click('#at-check');
+    await page.waitForSelector('#at-result:not([hidden])');
+    const wholeUrl = new URL(calls.find((c) => c.method === 'GET').url);
+    check('Airtable: switching the view off reads the whole table', !wholeUrl.searchParams.has('view') && /whole table/.test(await page.textContent('#at-result')), wholeUrl.search);
+    await page.click('#at-use-view-row'); // and back on
     await page.keyboard.press('Escape');
 
     await page.click('#batch-close');

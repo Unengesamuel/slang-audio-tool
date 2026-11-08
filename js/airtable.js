@@ -3,7 +3,7 @@
  * Uses Airtable's public Web API with a personal access token that the user creates.
  * The token is sent only to api.airtable.com and content.airtable.com.
  *
- *   List rows:          GET  https://api.airtable.com/v0/{baseId}/{table}?fields[]=…&pageSize=100&offset=…
+ *   List rows:          GET  https://api.airtable.com/v0/{baseId}/{table}?fields[]=…&view=viw…&pageSize=100&offset=…
  *   Empty a cell:       PATCH https://api.airtable.com/v0/{baseId}/{table}/{recordId}   { fields: { Audio: [] } }
  *   Upload a file:      POST https://content.airtable.com/v0/{baseId}/{recordId}/{field}/uploadAttachment
  *                            { contentType, filename, file: <base64> }   (max 5 MB per file; adds to the cell)
@@ -17,12 +17,16 @@
   const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
   const MIN_GAP_MS = 250; // ≤ 4 requests per second, under Airtable's limit of 5
 
-  /** Pull the base ID (app…) and table ID (tbl…) out of an Airtable link, e.g. https://airtable.com/appXXX/tblYYY/viwZZZ */
+  /**
+   * Pull the base (app…), table (tbl…) and view (viw…) IDs out of an Airtable link,
+   * e.g. https://airtable.com/appXXX/tblYYY/viwZZZ?blocks=hide
+   */
   function parseLink(text) {
     const s = String(text || '');
     const base = s.match(/\b(app[A-Za-z0-9]{14})\b/);
     const table = s.match(/\b(tbl[A-Za-z0-9]{14})\b/);
-    return { baseId: base ? base[1] : '', tableId: table ? table[1] : '' };
+    const view = s.match(/\b(viw[A-Za-z0-9]{14})\b/);
+    return { baseId: base ? base[1] : '', tableId: table ? table[1] : '', viewId: view ? view[1] : '' };
   }
 
   let lastCall = 0;
@@ -69,13 +73,17 @@
     return `Airtable error ${status}${detail ? ': ' + detail : ''}`;
   }
 
-  /** All rows of a table, with only the requested columns. Returns [{ id, fields }]. */
-  async function listRecords({ token, baseId, table, fields, onPage }) {
+  /**
+   * All rows of a table, with only the requested columns. Returns [{ id, fields }].
+   * With `view`, only the rows that are visible in that view (its filters apply).
+   */
+  async function listRecords({ token, baseId, table, view, fields, onPage }) {
     const out = [];
     let offset = '';
     do {
       const qs = new URLSearchParams({ pageSize: '100' });
       (fields || []).forEach((f) => qs.append('fields[]', f));
+      if (view) qs.set('view', view);
       if (offset) qs.set('offset', offset);
       const data = await request(token, `${API}/${baseId}/${encodeURIComponent(table)}?${qs}`, { method: 'GET' });
       out.push(...(data.records || []));

@@ -3,6 +3,16 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.6.0 — 2026-11-08
+
+### Added
+- **Send to Airtable works per view.** The view in the pasted link (`viw…`) is detected and, with
+  *Only fill rows in this view* (on by default), only rows visible in that view are matched and filled.
+  The link box shows what was understood from the link.
+
+### Changed
+- The default audio column is now `Audio_File`, the name used in the Slanguage base.
+
 ## 1.5.0 — 2026-11-07
 
 ### Added

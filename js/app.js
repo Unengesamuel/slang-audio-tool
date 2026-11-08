@@ -962,20 +962,36 @@
   let atBusy = false;
 
   function atConfig() {
-    const { baseId, tableId } = SAT.airtable.parseLink($('at-link').value);
+    const { baseId, tableId, viewId } = SAT.airtable.parseLink($('at-link').value);
     return {
       token: $('at-token').value.trim(), baseId, table: tableId,
+      view: $('at-use-view').checked ? viewId : '', // '' = whole table
       idField: $('at-id-field').value.trim(), audioField: $('at-audio-field').value.trim(),
     };
   }
   function atSaveConfig() {
     const remember = $('at-remember').checked;
     saved.airtable = {
-      link: $('at-link').value.trim(), idField: $('at-id-field').value.trim(), audioField: $('at-audio-field').value.trim(),
+      link: $('at-link').value.trim(), useView: $('at-use-view').checked, idField: $('at-id-field').value.trim(), audioField: $('at-audio-field').value.trim(),
       remember, token: remember ? $('at-token').value.trim() : undefined, // the token is stored only if the user asks
     };
     save();
   }
+  /** Under the link box: show what was understood from the link (base / table / view). */
+  function atRenderLinkInfo() {
+    const raw = $('at-link').value.trim();
+    const { baseId, tableId, viewId } = SAT.airtable.parseLink(raw);
+    const info = $('at-link-info');
+    info.hidden = !raw;
+    $('at-use-view-row').hidden = !viewId;
+    if (!raw) return;
+    info.classList.toggle('error', !baseId || !tableId);
+    if (!baseId || !tableId) info.textContent = 'This link is missing the base or table. Copy the full address while the view is open.';
+    else if (!viewId) info.textContent = 'No view in this link — every row in the table will be used.';
+    else if (!$('at-use-view').checked) info.textContent = 'Every row in the table will be used (view ignored).';
+    else info.innerHTML = `Only rows in view <code>${esc(viewId)}</code> will be used.`;
+  }
+
   function atShowResult(html, isError) {
     const r = $('at-result');
     r.hidden = false;
@@ -1012,12 +1028,14 @@
     const batch = S.cut.batch;
     $('at-original-box').hidden = !batch;
     $('at-original').checked = batch && S.cut.segments.every((s) => s.file && /\.wav$/i.test(s.file.name));
+    atRenderLinkInfo();
     const d = $('airtable');
     if (d.showModal) d.showModal(); else d.setAttribute('open', '');
   });
   ['at-link', 'at-token', 'at-id-field', 'at-audio-field'].forEach((id) =>
-    $(id).addEventListener('input', () => { atReset(); atSaveConfig(); })
+    $(id).addEventListener('input', () => { atReset(); atSaveConfig(); atRenderLinkInfo(); })
   );
+  $('at-use-view').addEventListener('change', () => { atReset(); atSaveConfig(); atRenderLinkInfo(); });
   $('at-remember').addEventListener('change', atSaveConfig);
   document.querySelectorAll('input[name="at-existing"]').forEach((r) => r.addEventListener('change', atUpdateButton));
   // don't let the window close in the middle of an upload
@@ -1039,7 +1057,7 @@
     $('at-progress-text').textContent = 'Reading rows from Airtable…';
     try {
       const records = await SAT.airtable.listRecords({
-        token: cfg.token, baseId: cfg.baseId, table: cfg.table, fields: [cfg.idField, cfg.audioField],
+        token: cfg.token, baseId: cfg.baseId, table: cfg.table, view: cfg.view, fields: [cfg.idField, cfg.audioField],
         onPage: (n) => ($('at-progress-text').textContent = `Reading rows from Airtable… ${n}`),
       });
       const byId = new Map();
@@ -1071,16 +1089,16 @@
       const matches = by('match');
       const withAudio = matches.filter((m) => m.hasAudio);
       const list = (arr) => `<div class="ids">${arr.slice(0, 12).map((m) => esc(m.id || 'clip ' + (m.i + 1))).join(', ')}${arr.length > 12 ? ` … and ${arr.length - 12} more` : ''}</div>`;
-      let html = `<b>${matches.length} of ${atPlan.length} clips match a row</b> in Airtable (${records.length} rows read).<ul>`;
+      let html = `<b>${matches.length} of ${atPlan.length} clips match a row</b> in Airtable (${records.length} rows read ${cfg.view ? 'from this view' : 'from the whole table'}).<ul>`;
       const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
       if (withAudio.length) html += `<li>${n(withAudio.length, 'of those rows already has', 'of those rows already have')} audio — choose below what to do.</li>`;
-      if (by('nomatch').length) html += `<li>${n(by('nomatch').length, 'clip has', 'clips have')} no row with that ID and will be skipped:${list(by('nomatch'))}</li>`;
+      if (by('nomatch').length) html += `<li>${n(by('nomatch').length, 'clip has', 'clips have')} no row with that ID${cfg.view ? ' in this view' : ''} and will be skipped:${list(by('nomatch'))}</li>`;
       if (by('duprow').length) html += `<li>${by('duprow').length} ID(s) appear in more than one row and will be skipped:${list(by('duprow'))}</li>`;
       if (by('dupclip').length) html += `<li>${by('dupclip').length} clip(s) share a name with another clip and will be skipped:${list(by('dupclip'))}</li>`;
       if (by('noname').length) html += `<li>${by('noname').length} clip(s) have no name and will be skipped.</li>`;
       html += '</ul>';
       if (!matches.length) {
-        html = `<b>None of the clip names match the “${esc(cfg.idField)}” column.</b><ul><li>Check the ID column name is spelled exactly as in Airtable.</li><li>Check the clips are named with the IDs (choose “ID sequence” under Clip names).</li></ul>`;
+        html = `<b>None of the clip names match the “${esc(cfg.idField)}” column${cfg.view ? ' in this view' : ''}.</b><ul>${cfg.view ? '<li>Check you copied the link of the right view (the clips may belong to another view).</li>' : ''}<li>Check the ID column name is spelled exactly as in Airtable.</li><li>Check the clips are named with the IDs (choose “ID sequence” under Clip names).</li></ul>`;
       }
       atShowResult(html, !matches.length);
       $('at-existing-box').hidden = !withAudio.length;
@@ -1617,7 +1635,8 @@
   if (saved.airtable) {
     $('at-link').value = saved.airtable.link || '';
     $('at-id-field').value = saved.airtable.idField || 'Sentence_ID';
-    $('at-audio-field').value = saved.airtable.audioField || 'Audio';
+    $('at-audio-field').value = saved.airtable.audioField || 'Audio_File';
+    if (saved.airtable.useView === false) $('at-use-view').checked = false;
     $('at-remember').checked = !!saved.airtable.remember;
     if (saved.airtable.remember && saved.airtable.token) $('at-token').value = saved.airtable.token;
   }

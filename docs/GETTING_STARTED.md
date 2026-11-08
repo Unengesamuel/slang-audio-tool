@@ -127,7 +127,7 @@ clip's name (`ANI_6051`) to the **Sentence_ID** column.
 
 **One-time setup:**
 
-1. **Make an Attachment column** in your Airtable table for the audio, e.g. called `Audio`
+1. **Make an Attachment column** in your Airtable table for the audio, e.g. called `Audio_File`
    (column menu → **Edit field** → type **Attachment**). Skip this if you already have one.
 2. **Create a personal access token**, which lets the app write to your base:
    - Go to **airtable.com/create/tokens** → **Create token**.
@@ -141,10 +141,13 @@ clip's name (`ANI_6051`) to the **Sentence_ID** column.
 1. Make your clips as usual, named with the **ID sequence**, or open a folder of already-named files (see above).
 2. Press **Send to Airtable** (next to *Export clips*).
 3. Fill in the window:
-   - **Airtable table link:** open the table in Airtable and copy the address from the browser bar
-     (it looks like `https://airtable.com/app…/tbl…/viw…`).
+   - **Airtable view link:** in Airtable, open the **view** you want to fill (e.g. *Animals and Livestock*,
+     *Education*, *Healthcare*) and copy the address from the browser bar
+     (it looks like `https://airtable.com/app…/tbl…/viw…`). With **Only fill rows in this view** on (the default), the app
+     only looks at, and only uploads into, rows that are visible in that view, including the view's filters.
+     To fill another view, open it in Airtable and paste its link instead.
    - **Personal access token:** paste it. Switch on *Remember the token on this device* if this is your own device.
-   - **ID column** `Sentence_ID` and **Audio column** `Audio`: spelled exactly as in Airtable.
+   - **ID column** `Sentence_ID` and **Audio column** `Audio_File`: spelled exactly as in Airtable.
 4. Press **Check matches**. Nothing is changed yet. The app reads the table and tells you, for example:
    *"48 of 50 clips match a row. 2 clips have no row with that ID: ANI_7000, ANI_7001."*
 5. If some rows already have audio, choose **Skip them** (the default), **Replace audio**, or **Add another**.
@@ -153,6 +156,9 @@ clip's name (`ANI_6051`) to the **Sentence_ID** column.
 > **First time:** try it with 2–3 clips and check them in Airtable before sending a whole batch.
 > If something goes wrong, the window says why (wrong token, wrong column name, …). Clips that failed are listed.
 > Pressing *Upload* again only happens after a new *Check matches*, so nothing is uploaded twice by accident.
+
+Note on views: a view is just a filtered window onto the table. The audio is stored in the row itself, so
+it also shows up in every other view that contains that row.
 
 Limits: each file must be under 5 MB. At 16 kHz that is about 2½ minutes per clip, far more than one sentence.
 Airtable accepts about 4–5 uploads per second, so 100 clips take roughly half a minute.

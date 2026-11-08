@@ -333,6 +333,9 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
 .at-result ul { margin: .35rem 0 0; padding-left: 1.1rem; }
 .at-result .ids { font: .8rem ui-monospace, Menlo, monospace; overflow-wrap: anywhere; color: var(--text-2); }
 .at-progress { margin-top: .9rem; }
+.link-info { margin: .1rem 0 .4rem; font-size: .82rem; color: var(--accent); }
+.link-info.error { color: var(--danger); }
+.link-info code { font-size: .78rem; }
 .at-progress p { margin: 0 0 .4rem; font-weight: 550; font-size: .9rem; }
 .at-progress progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--line); }
 .at-progress progress::-webkit-progress-bar { background: var(--line); }
