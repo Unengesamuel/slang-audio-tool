@@ -69,7 +69,16 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
      - In Airtable, click the first cell of the sentence column, Shift-click the last one, copy, and paste here.
      - Or in Airtable use **Download CSV**, then click **Import Airtable CSV** here and pick the column.
 4. Make the clips, either way:
-   - **Automatic:** open **Split automatically at pauses** → **Detect silence level** → **Split recording**.
+   - **Automatic (recommended):** use the **Auto-slice** bar under the waveform.
+     - Type how many sentences the recording holds in **Expected clips** (e.g. `48`), then press **Auto-slice**.
+       The slicer tries different settings until it gets exactly that many clips, one per sentence.
+       With a sentence list it uses the number of sentences automatically.
+     - Leave **Expected clips** empty to let it decide on its own.
+     - Clips the slicer is unsure about (maybe two sentences, or half of one) are marked **check**. Listen to those
+       first. The mark goes away when you adjust the clip's start or end.
+     - **Fine-tune** has extra options: **Longest clip** (anything longer is cut at its quietest point),
+       **Slice automatically when a recording opens**, and the exact silence level and pause length if you want to set
+       them yourself.
    - **By hand:** press play, press **Mark start** when a sentence begins and **Mark end** when it ends. Repeat.
 5. Check the clips. With a sentence list, the count at the top of **Clips** must match, e.g. `48 clips / 48 sentences`.
    With an ID sequence, check the last clip has the ID you expect (e.g. if the recording covers ANI_6051 to ANI_6098,

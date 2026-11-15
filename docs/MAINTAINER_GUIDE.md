@@ -134,15 +134,39 @@ Steps run in this order. Each one can be turned on or off in settings:
 For Cut & name, one noise profile is computed for the whole recording and reused for every clip (`cutProfile()` in
 `app.js`). For Sort & convert, each file gets its own profile from its own quietest part.
 
-### 3.3 Auto-split (`SAT.audio.autoSplit`)
+### 3.3 Auto-slice (`SAT.audio.autoSlice`) and fixed split (`SAT.audio.autoSplit`)
 
-1. Measure loudness every 10 ms.
+Both work on loudness measured every 10 ms ("frames"). Building blocks in `audio.js`:
+`speechRuns` (find speech), `extendEdges` (keep soft first/last words), `runsToClips` (frames → seconds plus padding),
+`quietestCut` (best place to cut a long clip), and `markUncertain` (which clips get the **check** mark).
+
+**Auto-slice** (the main button):
+1. With an **expected count**, it tries every silence level from the noise floor + 6 dB (or the detected level − 12 dB)
+   up to the detected level + 12 dB, with pauses of 0.2–1.7 s. It keeps the combination whose clip count is closest to
+   the target, preferring settings near the usual ones. It never goes below the noise floor, so hiss doesn't count as speech.
+2. **Longest clip**: clips over the limit are cut at their quietest 0.3 s, preferring the middle.
+3. To hit the count exactly, it merges the two clips with the shortest pause between them, or splits the longest clip.
+4. Edges are stretched outwards to keep soft first and last words (up to 0.4 s, while within 10 dB of the level).
+5. **check** marks (`seg.forced`): a clip containing a pause longer than 45% of the recording's typical (median) pause
+   between clips (probably two sentences), or both clips around a cut made at a pause shorter than that (probably half a
+   sentence). With fewer than 4 clips it compares against ordinary pause detection instead. The mark is cleared when
+   the user adjusts the clip's start or end.
+6. Without a count, it uses the detected silence level and the *Shortest pause* setting.
+7. The silence level and pause it chose are written into the *Fine-tune* boxes.
+
+Measured on simulated speech (40 sentences of 3–8 "words", sentence pauses 0.45–1.5 s, ±6 dB loudness, hiss, 5
+recordings): with the right count, 40/40 clips correct in every recording, with 0–2 false *check* marks. Without a
+count, 27–38/40. With a wrong count (39 or 42), most of the wrong clips were marked *check*. This measurement is
+`tests/slicer-accuracy.test.js`: run **`npm run test:slicer`** after changing the slicer. It fails below 39/40.
+
+**Split with these exact settings** (`autoSplit`) uses the *Fine-tune* numbers as they are:
+1. Anything above the **silence level** counts as speech.
 2. Anything above the **silence level** counts as speech.
 3. Speech separated by gaps shorter than **Shortest pause** is merged into one clip.
 4. Clips shorter than **Shortest clip** are dropped.
 5. Each clip is widened by **Padding**, but never past the midpoint of the gap to its neighbour.
 
-**Detect silence level** sets the level 30% of the way from the noise floor (10th percentile of loudness) to the
+**Detect silence level** (`suggestThreshold`) sets the level 30% of the way from the noise floor (10th percentile of loudness) to the
 speech level (90th percentile).
 
 ### 3.4 What is saved, and where
@@ -180,6 +204,8 @@ npm install                          # once
 npx playwright install chromium      # once
 npm test
 ```
+
+For the slicer, `npm run test:slicer` also measures accuracy on simulated speech (see 3.3).
 
 The test creates its own audio, opens the app in a headless browser and checks that:
 auto-split finds the right clips, clips are named from the sentence list, exports land in language folders,
@@ -223,7 +249,7 @@ To **roll back** a bad release, revert the merge commit on GitHub. Pages will re
 | Change the default first ID | `value="ANI_6051"` on `#seq-start` in `index.html`, and `naming.start` in `S` in `app.js` |
 | Add a column to `metadata.csv` | The `meta` arrays in the two export handlers in `app.js` |
 | Tune noise reduction | `reduce()` in `js/denoise.js`. `nStd` (sensitivity) and the time-smoothing factor `0.6` are the main knobs. |
-| Change auto-split behaviour | `autoSplit()` and `suggestThreshold()` in `js/audio.js` |
+| Change auto-slice behaviour | `autoSlice()`, `markUncertain()`, `quietestCut()` and `suggestThreshold()` in `js/audio.js`; the button and messages are in `runAutoSlice()` in `app.js` |
 | Add an icon | Add a `<symbol id="i-name">` in the icon block of `index.html`, then use `<svg class="i"><use href="#i-name"/></svg>` |
 
 ## 8. Design rules (keep the look consistent)

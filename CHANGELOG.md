@@ -3,6 +3,20 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.7.0 — 2026-11-15
+
+### Added
+- **Auto-slice**, shown under the waveform as soon as a recording opens. One button cuts the recording into one clip per sentence.
+  - **Expected clips**: aim for an exact number (defaults to the number of sentences in the list). On simulated
+    speech with 40 sentences, it got 40/40 right in every test recording.
+  - Uncertain clips (maybe two sentences, or half of one) are marked **check**.
+  - Fine-tune: **Longest clip** (longer clips are cut at their quietest point) and **Slice automatically when a recording opens**.
+
+### Changed
+- The old *Split automatically at pauses* panel moved into Auto-slice → *Fine-tune* as *Split with these exact settings*.
+- Pause detection keeps soft first and last words (edges stretch while the sound is within 10 dB of the silence level).
+- Phone layout: the time display and the *Expected clips* box fit on narrow screens.
+
 ## 1.6.0 — 2026-11-08
 
 ### Added

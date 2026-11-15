@@ -43,7 +43,10 @@ function writeWav(file, seconds, sr, isSpeech) {
   fs.writeFileSync(file, buf);
 }
 const long = path.join(TMP, 'long.wav');
-writeWav(long, 10, 44100, (t) => (t > 1 && t < 2.5) || (t > 4 && t < 5.5) || (t > 7 && t < 8.8));
+const speechAt = (t) => (t > 1 && t < 2.5) || (t > 4 && t < 5.5) || (t > 7 && t < 8.8);
+writeWav(long, 10, 44100, speechAt);
+const long2 = path.join(TMP, 'second recording.wav');
+writeWav(long2, 10, 44100, speechAt);
 const clipFiles = ['clip10', 'clip1', 'clip2'].map((n) => {
   const f = path.join(TMP, n + '.wav');
   writeWav(f, 0.8, 22050, () => true);
@@ -91,6 +94,7 @@ function zipNames(file) {
   try {
     const page = await browser.newPage({ acceptDownloads: true });
     page.on('pageerror', (e) => errors.push(e.message));
+    page.on('dialog', (d) => d.accept()); // answer "yes" to confirmation questions
     await page.goto(url);
     const idle = () => page.waitForFunction(() => document.getElementById('overlay').hidden);
 
@@ -99,12 +103,45 @@ function zipNames(file) {
     await page.setInputFiles('#cut-file', long);
     await page.waitForSelector('#cut-editor:not([hidden])');
     await idle();
-    await page.click('text=Split automatically at pauses');
-    await page.click('#btn-split-auto');
-    await page.click('#btn-split');
+    const clipCount = () => page.$$eval('#seg-list li[data-i]', (els) => els.length);
+    const checkTags = () => page.$$eval('#seg-list .tag.check', (els) => els.length);
+    const slice = async (target, maxLen) => {
+      await page.fill('#slice-target', target ? String(target) : '');
+      if (maxLen !== undefined) {
+        if (!(await page.isVisible('#slice-max'))) await page.click('#slice-advanced summary');
+        await page.fill('#slice-max', maxLen ? String(maxLen) : '');
+      }
+      await page.click('#btn-autoslice');
+      await idle();
+    };
+
+    // Auto-slice: the sentence list has 3 lines, so it aims for 3 clips by default
+    check('auto-slice aims for the number of sentences', (await page.getAttribute('#slice-target', 'placeholder')) === '3');
+    await slice(0);
+    check('auto-slice finds the 3 sentences', (await clipCount()) === 3 && (await checkTags()) === 0, `found ${await clipCount()}`);
+    await slice(2);
+    check('auto-slice with "expected 2" merges to exactly 2, marked "check"', (await clipCount()) === 2 && (await checkTags()) === 1, `found ${await clipCount()} / ${await checkTags()} marked`);
+    await slice(4);
+    check('auto-slice with "expected 4" splits to exactly 4', (await clipCount()) === 4 && (await checkTags()) === 2, `found ${await clipCount()} / ${await checkTags()} marked`);
+    await page.fill('#sentences', ''); // no sentence list → no target
+    await slice(0, 1);
+    const lens = await page.$$eval('#seg-list .dur', (els) => els.map((e) => parseFloat(e.textContent)));
+    check('auto-slice with "longest clip 1 s" splits every sentence in two', lens.length === 6 && lens.every((l) => l <= 1.3), lens.join(', '));
+    await page.fill('#slice-max', '');
+    await page.fill('#sentences', 'Good morning\nHow are you\tenglish\nThank you');
+    await slice(0);
+
+    // "Slice automatically when a recording opens": replace the file → clips appear without pressing anything
+    await page.click('label:has(#slice-on-open)');
+    await page.setInputFiles('#cut-file-2', long2);
+    await page.waitForFunction(() => document.getElementById('cut-file-info').textContent === 'second recording.wav');
     await idle();
+    await page.waitForFunction(() => document.querySelectorAll('#seg-list li[data-i]').length > 0, null, { timeout: 5000 }).catch(() => {});
+    check('"slice when a recording opens" slices on its own', (await clipCount()) === 3, `found ${await clipCount()}`);
+    await page.click('label:has(#slice-on-open)'); // switch it back off
+
     const clips = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
-    check('auto-split finds 3 clips', clips.length === 3, `found ${clips.length}`);
+    check('auto-slice finds 3 clips again', clips.length === 3, `found ${clips.length}`);
     check('clips are named from the sentence list', clips.join('|') === 'Good morning|How are you|Thank you', clips.join('|'));
 
     let [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-cut')]);
@@ -160,7 +197,6 @@ function zipNames(file) {
       }
       return json({ id: 'recX', fields: {} });
     });
-    page.on('dialog', (d) => d.accept());
     await page.click('#btn-airtable');
     await page.fill('#at-link', `https://airtable.com/${BASE}/${TABLE}/viwSOMEVIEW000001?blocks=hide`);
     await page.fill('#at-token', 'patTEST.secret');

@@ -137,9 +137,22 @@
         </div>
         <p id="mark-info" class="hint">Play the recording and press <b>Mark start</b> when a sentence begins and <b>Mark end</b> when it finishes. You can also drag across the waveform.</p>
 
-        <div class="tools">
-          <details class="tool">
-            <summary><svg class="i"><use href="#i-split"/></svg> Split automatically at pauses <svg class="i chev"><use href="#i-chevron"/></svg></summary>
+        <section class="slicer" aria-labelledby="slicer-title">
+          <div class="slicer-main">
+            <span class="slicer-icon"><svg class="i"><use href="#i-split"/></svg></span>
+            <div class="slicer-text">
+              <strong id="slicer-title">Auto-slice</strong>
+              <span>Cuts the recording into one clip per sentence, at the pauses.</span>
+            </div>
+            <label class="slicer-count">Expected clips
+              <input id="slice-target" type="number" min="1" step="1" inputmode="numeric" placeholder="Any">
+            </label>
+            <button id="btn-autoslice" class="btn primary"><svg class="i"><use href="#i-split"/></svg> Auto-slice</button>
+          </div>
+          <p id="slice-target-hint" class="hint slicer-hint">Tip: type how many sentences are in this recording, and the slicer will aim for exactly that many clips.</p>
+
+          <details class="tool flat" id="slice-advanced">
+            <summary>Fine-tune <svg class="i chev"><use href="#i-chevron"/></svg></summary>
             <div class="tool-body">
               <div class="fields four">
                 <label>Silence level (dB)<input id="split-thr" type="number" value="-40" step="1"></label>
@@ -147,13 +160,20 @@
                 <label>Shortest clip (s)<input id="split-min" type="number" value="0.5" step="0.1" min="0.05"></label>
                 <label>Padding (s)<input id="split-pad" type="number" value="0.15" step="0.05" min="0"></label>
               </div>
+              <div class="fields four">
+                <label>Longest clip (s)<input id="slice-max" type="number" min="0" step="1" placeholder="No limit"></label>
+              </div>
+              <label class="switch"><input id="slice-on-open" type="checkbox"><span></span> Slice automatically when a recording opens</label>
               <div class="actions">
                 <button id="btn-split-auto" class="btn">Detect silence level</button>
-                <button id="btn-split" class="btn primary">Split recording</button>
+                <button id="btn-split" class="btn">Split with these exact settings</button>
               </div>
-              <p class="hint">Sentences stuck together? Raise the silence level (e.g. −35) or shorten the pause. Sentences cut in half? Lower it (e.g. −45) or lengthen the pause. Splitting replaces your current clips.</p>
+              <p class="hint"><b>Auto-slice</b> picks the silence level and pause length for you (and shows them here afterwards). Use <b>Split with these exact settings</b> to use the numbers above instead. Sentences stuck together? Raise the silence level (e.g. −35) or shorten the pause. Sentences cut in half? Lower it (e.g. −45) or lengthen the pause. Slicing replaces your current clips.</p>
             </div>
           </details>
+        </section>
+
+        <div class="tools">
           <details class="tool">
             <summary><svg class="i"><use href="#i-noise"/></svg> Noise sample <svg class="i chev"><use href="#i-chevron"/></svg></summary>
             <div class="tool-body">
@@ -266,7 +286,7 @@
           </div>
 
           <ol id="seg-list" class="list"></ol>
-          <div id="seg-empty" class="empty-note">No clips yet. Open a recording, then split it automatically or mark clips by hand.</div>
+          <div id="seg-empty" class="empty-note">No clips yet. Open a recording, then press <b>Auto-slice</b> or mark clips by hand.</div>
 
           <footer class="panel-foot">
             <button id="btn-clear-segs" class="btn ghost danger">Clear all</button>
@@ -364,7 +384,7 @@ tiv: tv, tiv</textarea>
               <li><b>ID sequence</b> — type the first sentence ID, e.g. <code>ANI_6051</code>. Clips are named ANI_6051, ANI_6052, ANI_6053… in order. After exporting, press <b>Continue from the last export</b> to carry on numbering in the next recording.</li>
             </ul>
           </li>
-          <li>Create clips: use <b>Split automatically at pauses</b>, or play and press <b>Mark start</b> / <b>Mark end</b>, or drag across the waveform. Clip 1 gets the first name, clip 2 the second, and so on.</li>
+          <li>Create clips: press <b>Auto-slice</b> (type the number of sentences in <i>Expected clips</i> to get exactly that many; clips it is unsure about are marked <b>check</b>), or play and press <b>Mark start</b> / <b>Mark end</b>, or drag across the waveform. Clip 1 gets the first name, clip 2 the second, and so on.</li>
           <li>Select a clip to listen, fix its edges with − and +, or rename it.</li>
           <li>Press <b>Export clips</b>. You get a ZIP of WAV files plus <code>metadata.csv</code> listing each file, its sentence and its language.</li>
         </ol>

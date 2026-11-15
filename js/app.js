@@ -109,12 +109,15 @@
       saved.languages = $('languages').value;
       saved.rules = $('lang-rules').value;
       saved.naming = S.naming;
-      saved.split = { thr: $('split-thr').value, gap: $('split-gap').value, min: $('split-min').value, pad: $('split-pad').value };
+      saved.split = {
+        thr: $('split-thr').value, gap: $('split-gap').value, min: $('split-min').value, pad: $('split-pad').value,
+        max: $('slice-max').value, onOpen: $('slice-on-open').checked,
+      };
       if (S.cut.key) {
         saved.files = saved.files || {};
         saved.files[S.cut.key] = {
           t: Date.now(),
-          segments: S.cut.segments.map((s) => ({ start: s.start, end: s.end, name: s.name, lang: s.lang, customName: s.customName, customLang: s.customLang })),
+          segments: S.cut.segments.map((s) => ({ start: s.start, end: s.end, forced: s.forced, name: s.name, lang: s.lang, customName: s.customName, customLang: s.customLang })),
         };
         // only remember the 20 most recent files
         const keys = Object.keys(saved.files).sort((a, b) => saved.files[b].t - saved.files[a].t);
@@ -381,6 +384,7 @@
     if (!cont.hidden) cont.textContent = `Continue from the last export: start at ${S.naming.next}`;
     const ns = S.sentences.length;
     $('sentence-count').textContent = ns ? ns + ' sentence' + (ns === 1 ? '' : 's') : '';
+    renderSliceHint();
   }
 
   document.querySelectorAll('input[name="name-mode"]').forEach((r) =>
@@ -577,6 +581,7 @@
       renderSegments();
       resizeCanvas();
       if (prev && prev.segments.length) toast(`Restored ${prev.segments.length} clips from last time.`);
+      else if ($('slice-on-open').checked) { done(); await runAutoSlice(true); }
     } catch (err) {
       console.error(err);
       toast('Could not open this file. It may be damaged or in an unsupported format.', 6000);
@@ -667,6 +672,7 @@
         return `<li class="${i === c.selected ? 'sel' : ''}" data-i="${i}">
           <button class="play-sm" data-play-seg="${i}" aria-label="Play clip ${i + 1}">${icon('play')}</button>
           <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
+          ${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}
           ${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}
           ${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}
           <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
@@ -764,6 +770,7 @@
     if (!seg || !isFinite(value)) return;
     if (edge === 'start') seg.start = clamp(value, 0, seg.end - 0.05);
     else seg.end = clamp(value, seg.start + 0.05, c.duration);
+    seg.forced = false; // the user has checked/adjusted it
     sortSegments();
     syncAuto();
     renderSegments();
@@ -879,6 +886,65 @@
     if (ns && ns !== segs.length) msg += ` You have ${ns} sentences — adjust the settings or fix clips by hand.`;
     toast(msg, 6000);
   });
+
+  // ------------------------------------------------------------------ cut: auto-slice
+  /** How many clips the slicer should aim for: the "Expected clips" box, else the sentence list's length, else none. */
+  function sliceTarget() {
+    const typed = parseInt($('slice-target').value, 10);
+    if (typed > 0) return typed;
+    return S.naming.mode === 'sentences' ? S.sentences.length : 0;
+  }
+  function renderSliceHint() {
+    const fromList = S.naming.mode === 'sentences' && S.sentences.length;
+    $('slice-target').placeholder = fromList ? String(S.sentences.length) : 'Any';
+    $('slice-target-hint').innerHTML = parseInt($('slice-target').value, 10) > 0
+      ? 'The slicer will aim for exactly this many clips. Clear the box to let it decide.'
+      : fromList
+        ? `Aiming for <b>${S.sentences.length}</b> clips — the number of sentences in your list. Type a different number to change it.`
+        : 'Tip: type how many sentences are in this recording, and the slicer will aim for exactly that many clips.';
+  }
+  $('slice-target').addEventListener('input', renderSliceHint);
+
+  /** Slice the open recording into clips. `quiet` = started automatically (no "replace clips?" question). */
+  async function runAutoSlice(quiet) {
+    const c = S.cut;
+    if (!c.samples) return;
+    if (c.segments.length && !quiet && !confirm('Auto-slice replaces your current clips. Continue?')) return;
+    const target = sliceTarget();
+    busy(target ? `Slicing into ${target} clips…` : 'Finding the sentences…');
+    await sleep(30);
+    try {
+      const r = SAT.audio.autoSlice(c.samples, c.sr, {
+        target,
+        maxLen: parseFloat($('slice-max').value) || 0,
+        minSpeech: +$('split-min').value || 0.5,
+        pad: +$('split-pad').value || 0,
+        thresholdDb: target ? undefined : SAT.audio.suggestThreshold(c.samples, c.sr),
+        minSilence: +$('split-gap').value || 0.6,
+      });
+      // show what the slicer chose, so "Split with these exact settings" can repeat or tweak it
+      $('split-thr').value = r.thresholdDb;
+      $('split-gap').value = r.minSilence;
+      c.segments = r.clips.map((s) => ({ start: s.start, end: s.end, forced: !!s.forced, name: '', lang: '', customName: false, customLang: false }));
+      c.selected = c.segments.length ? 0 : -1;
+      syncAuto();
+      renderSegments();
+      drawWave();
+      save();
+      done();
+      const n = c.segments.length;
+      let msg = n ? `Sliced into ${n} clip${n === 1 ? '' : 's'}.` : 'No speech found. Open “Fine-tune” and lower the silence level.';
+      if (target && n !== target) msg += ` Could not reach ${target}; please fix the rest by hand.`;
+      if (r.forced) msg += r.forced === 1 ? ' 1 clip looks uncertain and is marked “check” — listen to it first.' : ` ${r.forced} clips look uncertain and are marked “check” — listen to those first.`;
+      else if (n) msg += ' Listen to a few to check.';
+      toast(msg, 7000);
+    } catch (err) {
+      console.error(err);
+      done();
+      toast('Auto-slice failed: ' + err.message, 6000);
+    }
+  }
+  $('btn-autoslice').addEventListener('click', () => runAutoSlice(false));
 
   // ------------------------------------------------------------------ cut: noise sample
   async function cutProfile() {
@@ -1380,6 +1446,7 @@
     const x = e.clientX - rect.left;
     const moved = Math.abs(x - d.x0) > 5;
     if (d.mode === 'edge') {
+      d.seg.forced = false;
       sortSegments(); syncAuto(); renderSegments(); save();
     } else if (moved) {
       addSegment(d.t0, d.t1);
@@ -1648,8 +1715,11 @@
   if (saved.split) {
     $('split-thr').value = saved.split.thr; $('split-gap').value = saved.split.gap;
     $('split-min').value = saved.split.min; $('split-pad').value = saved.split.pad;
+    $('slice-max').value = saved.split.max || '';
+    $('slice-on-open').checked = !!saved.split.onOpen;
   }
-  ['split-thr', 'split-gap', 'split-min', 'split-pad'].forEach((id) => $(id).addEventListener('input', save));
+  ['split-thr', 'split-gap', 'split-min', 'split-pad', 'slice-max'].forEach((id) => $(id).addEventListener('input', save));
+  $('slice-on-open').addEventListener('change', save);
   parseSentences();
   renderSort();
 

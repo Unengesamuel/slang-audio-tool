@@ -104,11 +104,13 @@
     return Math.round(Math.max(-70, Math.min(-10, noise + (speech - noise) * 0.3)));
   }
 
-  /** Split where there are pauses. Returns [{start, end}] in seconds. */
-  function autoSplit(samples, sr, opts) {
-    const step = 0.01;
-    const db = frameDb(samples, sr, step);
-    const thr = opts.thresholdDb;
+  // ---------------------------------------------------------------- slicing at pauses
+  // Everything below works on 10 ms "frames" of loudness (dB). A "run" is [firstFrame, endFrame)
+  // of speech; the gaps between runs are pauses.
+  const STEP = 0.01;
+
+  /** Speech runs: frames louder than `thr`, joined across pauses shorter than `minGap`, dropping runs shorter than `minLen`. */
+  function speechRuns(db, thr, minGap, minLen) {
     const runs = [];
     let s = -1;
     for (let i = 0; i < db.length; i++) {
@@ -117,24 +119,196 @@
       if (!voiced && s >= 0) { runs.push([s, i]); s = -1; }
     }
     if (s >= 0) runs.push([s, db.length]);
-    const minGap = opts.minSilence / step;
     const merged = [];
     for (const r of runs) {
       const last = merged[merged.length - 1];
       if (last && r[0] - last[1] < minGap) last[1] = r[1];
       else merged.push(r.slice());
     }
-    const kept = merged.filter((r) => (r[1] - r[0]) * step >= opts.minSpeech);
-    const dur = samples.length / sr;
-    return kept.map((r, i) => {
-      const prevEnd = i > 0 ? kept[i - 1][1] * step : 0;
-      const nextStart = i < kept.length - 1 ? kept[i + 1][0] * step : dur;
-      const a = r[0] * step, b = r[1] * step;
-      return {
-        start: Math.max(0, a - opts.pad, i > 0 ? (prevEnd + a) / 2 : 0),
-        end: Math.min(dur, b + opts.pad, i < kept.length - 1 ? (b + nextStart) / 2 : dur),
-      };
+    return merged.filter((r) => r[1] - r[0] >= minLen);
+  }
+
+  /**
+   * Mark the clips worth a listen ("check"). People pause clearly longer between sentences than between words,
+   * so, compared with this recording's typical pause between clips (the median):
+   *   - a clip that contains a pause longer than 45% of it probably holds two sentences;
+   *   - a cut made at a pause shorter than 45% of it probably splits a sentence (both clips are marked).
+   * Clips made by forced merging or splitting are marked too.
+   * With fewer than 4 clips there is no "typical" pause, so instead each clip is compared with ordinary pause
+   * detection (`minLen` frames shortest clip, at most 0.6 s pause): joining or splitting its sentences marks it.
+   */
+  function markUncertain(db, runs, thr, gap, minLen) {
+    if (runs.length < 4) {
+      const plain = speechRuns(db, thr, Math.min(gap, 0.6) / STEP, minLen);
+      const overlaps = (a, b) => a[0] < b[1] && b[0] < a[1];
+      for (const r of runs) {
+        const hits = plain.filter((p) => overlaps(p, r));
+        if (hits.length > 1) r.forced = true;
+        else if (hits.length === 1 && runs.filter((o) => overlaps(o, hits[0])).length > 1) r.forced = true;
+      }
+      return;
+    }
+    const gaps = [];
+    for (let i = 0; i < runs.length - 1; i++) gaps.push(runs[i + 1][0] - runs[i][1]);
+    const typical = gaps.slice().sort((x, y) => x - y)[Math.floor(gaps.length / 2)];
+    const limit = typical * 0.45;
+    runs.forEach((r, i) => {
+      // longest quiet stretch inside the clip
+      let run = 0, longest = 0;
+      for (let f = r[0]; f < r[1]; f++) {
+        if (db[f] <= thr) { run++; if (run > longest) longest = run; } else run = 0;
+      }
+      if (longest > limit) r.forced = true;
+      if (i < runs.length - 1 && gaps[i] < limit) { r.forced = true; runs[i + 1].forced = true; }
     });
+  }
+
+  /**
+   * Soft beginnings and endings (a quiet first or last word) often fall just under the silence level.
+   * Stretch each run's edges outwards while the sound is no more than 10 dB under the level, by up to 0.4 s,
+   * never past the middle of the pause to the neighbouring run.
+   */
+  function extendEdges(db, runs, thr) {
+    const low = thr - 10, maxExt = 40;
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i];
+      const minA = i > 0 ? Math.ceil((runs[i - 1][1] + r[0]) / 2) : 0;
+      const maxB = i < runs.length - 1 ? Math.floor((r[1] + runs[i + 1][0]) / 2) : db.length;
+      let a = r[0], b = r[1];
+      while (a - 1 >= minA && r[0] - (a - 1) <= maxExt && db[a - 1] > low) a--;
+      while (b < maxB && b + 1 - r[1] <= maxExt && db[b] > low) b++;
+      r[0] = a; r[1] = b;
+    }
+    return runs;
+  }
+
+  /** Runs (frames) → clips (seconds), widened by `pad` but never past the middle of the pause to the next clip. */
+  function runsToClips(runs, dur, pad) {
+    return runs.map((r, i) => {
+      const prevEnd = i > 0 ? runs[i - 1][1] * STEP : 0;
+      const nextStart = i < runs.length - 1 ? runs[i + 1][0] * STEP : dur;
+      const a = r[0] * STEP, b = r[1] * STEP;
+      const clip = {
+        start: Math.max(0, a - pad, i > 0 ? (prevEnd + a) / 2 : 0),
+        end: Math.min(dur, b + pad, i < runs.length - 1 ? (b + nextStart) / 2 : dur),
+      };
+      if (r.forced) clip.forced = true;
+      return clip;
+    });
+  }
+
+  /**
+   * Where inside a run is the best place to cut it in two? The quietest 0.3 s stretch (a gap between words),
+   * keeping at least `minLen` frames on each side. When nothing is clearly quieter, a small preference
+   * (up to 3 dB) for the middle keeps both halves a similar length. Returns a frame index, or -1 if too short.
+   */
+  function quietestCut(db, run, minLen) {
+    const w = 15; // half-window: 15 frames = 0.15 s each side
+    const lo = run[0] + minLen, hi = run[1] - minLen;
+    if (hi <= lo) return -1;
+    const mid = (run[0] + run[1]) / 2, half = (run[1] - run[0]) / 2;
+    const at = (i) => (i >= 0 && i < db.length ? db[i] : -120);
+    let best = -1, bestScore = Infinity, sum = 0;
+    for (let i = lo - w; i < lo + w; i++) sum += at(i);
+    for (let i = lo; i < hi; i++) {
+      if (i > lo) sum += at(i + w - 1) - at(i - w - 1);
+      const score = sum / (2 * w) + 3 * Math.abs(i - mid) / half;
+      if (score < bestScore) { bestScore = score; best = i; }
+    }
+    return best;
+  }
+
+  /** Split where there are pauses, with fixed settings. Returns [{start, end}] in seconds. */
+  function autoSplit(samples, sr, opts) {
+    const db = frameDb(samples, sr, STEP);
+    const runs = speechRuns(db, opts.thresholdDb, opts.minSilence / STEP, opts.minSpeech / STEP);
+    extendEdges(db, runs, opts.thresholdDb);
+    return runsToClips(runs, samples.length / sr, opts.pad);
+  }
+
+  /**
+   * The automatic slicer: one clip per sentence.
+   *   opts.target   — expected number of clips (0 = no target). The slicer tries silence levels and pause lengths
+   *                   to get as close as possible, then merges the closest clips / splits the longest at its
+   *                   quietest point to hit the number exactly. Clips that look uncertain (see markUncertain)
+   *                   are marked `forced`, so people can listen to those first.
+   *   opts.maxLen   — longest allowed clip in seconds (0 = no limit); longer ones are cut at their quietest point.
+   *   opts.minSpeech, opts.pad — as in autoSplit. opts.thresholdDb / opts.minSilence — used when there is no target.
+   * Returns { clips, thresholdDb, minSilence, forced }.
+   */
+  function autoSlice(samples, sr, opts) {
+    const db = frameDb(samples, sr, STEP);
+    const dur = samples.length / sr;
+    const minLen = Math.max(1, Math.round((opts.minSpeech || 0.5) / STEP));
+    const base = opts.thresholdDb != null ? opts.thresholdDb : suggestThreshold(samples, sr);
+    let thr = base;
+    let gap = opts.minSilence || 0.6;
+    let runs;
+
+    if (opts.target > 0) {
+      // search: which silence level and pause length give a count closest to the target?
+      // ties go to settings closest to the usual ones (base level, 0.6 s pause)
+      // never search below the background noise (+6 dB), or the hiss itself starts to count as speech
+      const sorted = Array.from(db).filter((d) => d > -110).sort((x, y) => x - y);
+      const noiseFloor = sorted.length ? sorted[Math.floor(sorted.length * 0.1)] : -90;
+      const lowest = Math.max(base - 12, Math.ceil(noiseFloor + 6));
+      let bestScore = Infinity;
+      for (let t = Math.min(lowest, base); t <= base + 12; t++) {
+        for (const g of [0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.3, 1.7]) {
+          const r = speechRuns(db, t, g / STEP, minLen);
+          const score = Math.abs(r.length - opts.target) * 100 + Math.abs(t - base) / 6 + Math.abs(g - 0.6);
+          if (score < bestScore) { bestScore = score; thr = t; gap = g; runs = r; }
+        }
+      }
+    } else {
+      runs = speechRuns(db, thr, gap / STEP, minLen);
+    }
+    runs = runs.map((r) => r.slice());
+
+    const splitRun = (idx) => {
+      const r = runs[idx];
+      const cut = quietestCut(db, r, minLen);
+      if (cut < 0) return false;
+      const left = [r[0], cut], right = [cut, r[1]];
+      left.forced = right.forced = true;
+      runs.splice(idx, 1, left, right);
+      return true;
+    };
+
+    // too long → cut at the quietest point (repeat until every clip fits)
+    if (opts.maxLen > 0) {
+      const maxFrames = opts.maxLen / STEP;
+      for (let i = 0, guard = 0; i < runs.length && guard < 10000; guard++) {
+        if (runs[i][1] - runs[i][0] > maxFrames && splitRun(i)) continue;
+        i++;
+      }
+    }
+
+    // hit the target exactly
+    if (opts.target > 0) {
+      while (runs.length > opts.target && runs.length > 1) {
+        // merge the two clips with the shortest pause between them
+        let k = 0, smallest = Infinity;
+        for (let i = 0; i < runs.length - 1; i++) {
+          const g = runs[i + 1][0] - runs[i][1];
+          if (g < smallest) { smallest = g; k = i; }
+        }
+        const merged = [runs[k][0], runs[k + 1][1]];
+        merged.forced = true;
+        runs.splice(k, 2, merged);
+      }
+      while (runs.length < opts.target && runs.length) {
+        // split the longest clip
+        let k = 0;
+        for (let i = 1; i < runs.length; i++) if (runs[i][1] - runs[i][0] > runs[k][1] - runs[k][0]) k = i;
+        if (!splitRun(k)) break;
+      }
+    }
+
+    markUncertain(db, runs, thr, gap, minLen);
+    extendEdges(db, runs, thr);
+    const clips = runsToClips(runs, dur, opts.pad || 0);
+    return { clips, thresholdDb: thr, minSilence: gap, forced: clips.filter((c) => c.forced).length };
   }
 
   function highpass(samples, sr, freq) {
@@ -215,6 +389,6 @@
 
   SAT.audio = {
     decodeFile, toBuffer, resample, encodeWav, frameDb, suggestThreshold,
-    autoSplit, highpass, trimSilence, normalize, fade, process, render,
+    autoSplit, autoSlice, highpass, trimSilence, normalize, fade, process, render,
   };
 })();
