@@ -3,6 +3,20 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.9.0 — 2026-11-16
+
+### Changed
+- **Laptop workspace layout** (screens 1100 px and wider): the Clips panel is a sidebar on the right that stays on
+  screen, so the waveform, the selected clip and the clip list are visible together. Content uses more of wide screens,
+  and the waveform is taller (up to 320 px).
+- **Mouse wheel / trackpad:** Ctrl + scroll or trackpad pinch zooms; sideways or Shift + scroll moves; plain scrolling
+  scrolls the page (it used to zoom and "trap" the page scroll).
+- *Clear all* moved next to the clip count; *Send to Airtable* and *Export clips* sit side by side.
+- A *Keyboard shortcuts* link under the waveform (laptops).
+
+### Fixed
+- Dragging a clip edge with the mouse was slow with many clips (~55–60 ms per movement with 300 clips); now ~17 ms.
+
 ## 1.8.0 — 2026-11-16
 
 ### Added

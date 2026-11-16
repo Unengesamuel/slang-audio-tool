@@ -115,7 +115,15 @@ shows the part you are looking at. Tap or drag on the strip to jump around a lon
 | **Loop** | Repeats the clip until you press stop. |
 
 **On a phone:** drag the waveform with one finger to scroll, **pinch** with two fingers to zoom, and drag a yellow
-edge to adjust a clip. **On a laptop:** drag across the waveform to make a new clip, and use the scroll wheel to zoom.
+edge to adjust a clip.
+
+**On a laptop:** the **Clips** panel sits on the right and stays on screen, so the waveform, the selected clip and the
+clip list are all visible together.
+- Drag across the waveform to make a new clip.
+- Hold **Ctrl** and scroll (or pinch the trackpad) to zoom.
+- Scroll sideways, or hold **Shift** and scroll, to move along the recording.
+- Plain up/down scrolling scrolls the page as usual.
+- Keyboard shortcuts make the work much faster. See the **Guide** tab, or the *Keyboard shortcuts* link under the waveform.
 
 ### Saving your work and continuing later
 

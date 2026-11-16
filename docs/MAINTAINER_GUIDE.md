@@ -209,6 +209,19 @@ Older versions also kept clip positions here for the 20 most recent files (`save
 - **Player:** `player.rate` (speed, via `playbackRate`) and `opts.loop` (loops the clip range). `player.position()`
   accounts for both.
 
+### 3.5b Laptop layout and mouse wheel
+
+- **Workspace layout** (`@media (min-width: 1100px)` in `style.css`, "workspace layout"): `#tab-cut` becomes a two-column
+  grid. `.cut-columns` uses `display: contents`, so the *Clip names* panel goes under the editor on the left. The
+  *Clips* panel (`.clips-panel`) is a sticky sidebar on the right, below the top bar (`--appbar-h`, set from JS), with
+  its clip list scrolling inside. On the start screen (`#tab-cut.start-screen`, toggled by a MutationObserver on
+  `#cut-empty`) the sidebar is not sticky.
+- **Wheel over the waveform:** Ctrl/⌘ + wheel (also what browsers send for a trackpad pinch) zooms at the pointer;
+  sideways wheel or Shift + wheel moves; plain vertical wheel is left alone, so the page scrolls.
+- **Performance:** while an edge is dragged, `updateClipLive()` updates only the numbers that change, instead of
+  re-rendering the whole clip list. Measured with a 22-minute recording of ~300 clips: about 17 ms per mouse move
+  (was about 55–60 ms). Keep the list out of per-mouse-move work.
+
 ### 3.6 Echo reduction (`SAT.denoise.dereverb`)
 
 Late-reverberation suppression by spectral subtraction (Lebart, Boucher & Denbigh, 2001). In each ~64 ms slice and

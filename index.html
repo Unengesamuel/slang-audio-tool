@@ -189,7 +189,7 @@
             <input id="zoom" type="range" min="0" max="1000" value="0" aria-label="Zoom">
           </label>
         </div>
-        <p id="mark-info" class="hint">Play the recording and press <b>Mark start</b> when a sentence begins and <b>Mark end</b> when it finishes. <span class="touch-hint">On a phone: drag to scroll, pinch to zoom, drag a yellow edge to adjust a clip.</span><span class="mouse-hint">You can also drag across the waveform to make a clip.</span></p>
+        <p id="mark-info" class="hint">Play the recording and press <b>Mark start</b> when a sentence begins and <b>Mark end</b> when it finishes. <span class="touch-hint">On a phone: drag to scroll, pinch to zoom, drag a yellow edge to adjust a clip.</span><span class="mouse-hint">You can also drag across the waveform to make a clip. Scroll sideways (or hold Shift and scroll) to move; hold Ctrl and scroll, or pinch the trackpad, to zoom. <a href="#" data-show-guide="shortcuts">Keyboard shortcuts</a></span></p>
 
         <section class="slicer" aria-labelledby="slicer-title">
           <div class="slicer-main">
@@ -242,8 +242,8 @@
         </div>
       </div>
 
-      <div class="columns">
-        <section class="panel">
+      <div class="columns cut-columns">
+        <section class="panel names-panel">
           <header class="panel-head">
             <div>
               <h2>Clip names</h2>
@@ -294,13 +294,16 @@
           </label>
         </section>
 
-        <section class="panel">
+        <section class="panel clips-panel">
           <header class="panel-head">
             <div>
               <h2>Clips</h2>
               <p class="sub">Select a clip to check it, rename it or adjust where it starts and ends.</p>
             </div>
-            <span id="seg-count" class="count"></span>
+            <div class="head-side">
+              <span id="seg-count" class="count"></span>
+              <button id="btn-clear-segs" class="btn sm ghost danger" title="Remove all clips (you can undo this)">Clear all</button>
+            </div>
           </header>
 
           <div id="seg-panel" class="subpanel clip-editor" hidden>
@@ -352,12 +355,9 @@
           <ol id="seg-list" class="list"></ol>
           <div id="seg-empty" class="empty-note">No clips yet. Open a recording, then press <b>Auto-slice</b> or mark clips by hand.</div>
 
-          <footer class="panel-foot">
-            <button id="btn-clear-segs" class="btn ghost danger">Clear all</button>
-            <div class="foot-right">
-              <button id="btn-airtable" class="btn lg"><svg class="i"><use href="#i-table"/></svg> Send to Airtable</button>
-              <button id="btn-export-cut" class="btn primary lg"><svg class="i"><use href="#i-download"/></svg> Export clips</button>
-            </div>
+          <footer class="panel-foot clips-foot">
+            <button id="btn-airtable" class="btn lg"><svg class="i"><use href="#i-table"/></svg> Send to Airtable</button>
+            <button id="btn-export-cut" class="btn primary lg"><svg class="i"><use href="#i-download"/></svg> Export clips</button>
           </footer>
         </section>
       </div>
@@ -476,12 +476,12 @@ tiv: tv, tiv</textarea>
         <p>Your work is saved on this device automatically, including the recording itself. Close the site whenever you like; next time press <b>Continue</b> on the start screen. Saved work stays in this browser on this device.</p>
 
         <h3>Editing tools</h3>
-        <p>Below the waveform: an overview of the whole recording (tap it to jump), then <b>Undo/Redo</b>, <b>Split</b> (at the playhead), <b>Join next</b>, <b>Previous/Next</b> clip, zoom buttons, playback <b>speed</b> and <b>Loop</b>. On a phone, drag the waveform to scroll and pinch to zoom. In a clip, <b>Hear start</b> / <b>Hear end</b> play just around the cut.</p>
+        <p>On a laptop the <b>Clips</b> panel stays on screen on the right. Hold <b>Ctrl</b> and scroll (or pinch the trackpad) to zoom; scroll sideways or hold <b>Shift</b> and scroll to move. Below the waveform: an overview of the whole recording (tap it to jump), then <b>Undo/Redo</b>, <b>Split</b> (at the playhead), <b>Join next</b>, <b>Previous/Next</b> clip, zoom buttons, playback <b>speed</b> and <b>Loop</b>. On a phone, drag the waveform to scroll and pinch to zoom. In a clip, <b>Hear start</b> / <b>Hear end</b> play just around the cut.</p>
 
         <h3>4 · Reducing background noise and echo</h3>
         <p>Turn on <b>Reduce background noise</b> and/or <b>Reduce echo</b> in output settings, then switch a clip between <b>Original</b> and <b>Cleaned</b> to compare. For background noise, start between 12 and 18 dB; for echo, start with Medium. Too much clean-up can make voices sound hollow or robotic.</p>
 
-        <h3>Keyboard shortcuts</h3>
+        <h3 id="shortcuts">Keyboard shortcuts</h3>
         <table class="shortcuts">
           <tr><td><kbd>Space</kbd></td><td>Play / pause</td></tr>
           <tr><td><kbd>S</kbd></td><td>Mark start</td></tr>

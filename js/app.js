@@ -933,6 +933,18 @@
     updatePlayButtons();
   }
 
+  /** While an edge is being dragged: update just the numbers that change, not the whole list (fast with many clips). */
+  function updateClipLive(seg) {
+    const i = S.cut.segments.indexOf(seg);
+    if (i === S.cut.selected) {
+      $('seg-start').value = seg.start.toFixed(2);
+      $('seg-end').value = seg.end.toFixed(2);
+    }
+    const li = $('seg-list').children[i];
+    const dur = li && li.querySelector('.dur');
+    if (dur) dur.textContent = (seg.end - seg.start).toFixed(1) + 's';
+  }
+
   $('seg-list').addEventListener('click', (e) => {
     const playBtn = e.target.closest('[data-play-seg]');
     const li = e.target.closest('li[data-i]');
@@ -1837,17 +1849,22 @@
     return c.duration > minDur ? Math.log(c.viewDur / c.duration) / Math.log(minDur / c.duration) : 0;
   }
   $('zoom').addEventListener('input', (e) => { if (S.cut.samples) setZoom(e.target.value / 1000); });
+  // Mouse wheel / trackpad over the waveform, like most audio editors:
+  //   Ctrl (or ⌘) + scroll, and pinching on a trackpad (which browsers report as Ctrl + scroll) → zoom at the pointer
+  //   sideways scroll, or Shift + scroll → move along the recording
+  //   plain up/down scroll → scrolls the page as usual (so the page never gets "stuck" on the waveform)
   canvas.addEventListener('wheel', (e) => {
     const c = S.cut;
     if (!c.samples) return;
-    e.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.shiftKey) {
-      const f = clamp(zoomFrac() - e.deltaY * 0.0015, 0, 1);
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const f = clamp(zoomFrac() - e.deltaY * 0.004, 0, 1);
       setZoom(f, xToT(e.clientX - rect.left));
       $('zoom').value = Math.round(f * 1000);
-    } else {
-      const d = (e.deltaX || e.deltaY) / cssW * c.viewDur;
+    } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      e.preventDefault();
+      const d = ((e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) / cssW) * c.viewDur;
       c.viewStart = clamp(c.viewStart + d, 0, Math.max(0, c.duration - c.viewDur));
       drawWave();
     }
@@ -1932,7 +1949,7 @@
       const s = drag.seg;
       if (drag.which === 'start') s.start = Math.min(t, s.end - 0.05);
       else s.end = Math.max(t, s.start + 0.05);
-      renderSegments();
+      updateClipLive(s);
     } else {
       drag.t1 = t;
     }
@@ -2224,6 +2241,26 @@
       toast('Export failed: ' + err.message, 6000);
     }
     done();
+  });
+
+  // ------------------------------------------------------------------ layout (laptop workspace)
+  // the sidebar sticks just under the top bar, whose height changes with the screen width
+  const setAppbarHeight = () => document.documentElement.style.setProperty('--appbar-h', document.querySelector('.appbar').offsetHeight + 'px');
+  window.addEventListener('resize', setAppbarHeight);
+  setAppbarHeight();
+  // the start screen and the editor are laid out differently (see "workspace layout" in style.css)
+  const markStartScreen = () => $('tab-cut').classList.toggle('start-screen', !$('cut-empty').hidden);
+  new MutationObserver(() => { markStartScreen(); if (!$('cut-editor').hidden) requestAnimationFrame(resizeCanvas); })
+    .observe($('cut-empty'), { attributes: true, attributeFilter: ['hidden'] });
+  markStartScreen();
+  // "Keyboard shortcuts" link → the Guide, at the shortcuts
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-show-guide]');
+    if (!a) return;
+    e.preventDefault();
+    document.querySelector('.tab[data-tab="help"]').click();
+    const target = document.getElementById(a.dataset.showGuide);
+    if (target) target.scrollIntoView({ block: 'start' });
   });
 
   // ------------------------------------------------------------------ init

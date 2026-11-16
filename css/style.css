@@ -301,6 +301,7 @@ label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight:
 /* ---------- Clip editor ---------- */
 .clip-editor { margin-top: 0; }
 .clip-editor-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
+.clip-editor-head strong { white-space: nowrap; }
 .icon-actions { display: flex; align-items: center; gap: .2rem; }
 .name-lang { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .edges { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin-top: .75rem; }
@@ -376,6 +377,9 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
 
 /* ---------- Send to Airtable ---------- */
 .foot-right { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.head-side { display: flex; align-items: center; gap: .25rem; flex: none; }
+.head-side .count:empty + .btn { display: none; } /* no clips: nothing to clear */
+.clips-foot { justify-content: flex-end; gap: .5rem; }
 .steps { margin: .2rem 0 0; padding-left: 1.2rem; font-size: .88rem; }
 .steps li { margin: .25rem 0; }
 .at-result { border-radius: var(--radius-sm); padding: .75rem .85rem; margin: .9rem 0 .3rem; font-size: .9rem; background: var(--accent-soft); }
@@ -421,6 +425,39 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   max-width: min(92vw, 520px); box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: rise .18s ease-out;
 }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* ---------- Laptop & desktop: workspace layout ----------
+   The Clips panel becomes a sidebar on the right that stays on screen while scrolling, so the waveform,
+   the selected clip and the clip list can all be seen at once. (The page content keeps its normal order on
+   smaller screens.) Grid areas: the start screen spans both columns; the editor and "Clip names" go left. */
+@media (min-width: 1100px) {
+  main { max-width: 1560px; }
+  #tab-cut.active {
+    display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 460px); column-gap: 1.25rem; align-items: start;
+  }
+  #tab-cut > #recent, #tab-cut > #cut-empty { grid-column: 1 / -1; }
+  #tab-cut > #cut-batch, #tab-cut > #cut-editor { grid-column: 1; }
+  .cut-columns { display: contents; }
+  .cut-columns > .names-panel { grid-column: 1; margin-bottom: 1.25rem; }
+  .cut-columns > .clips-panel {
+    grid-column: 2; grid-row: 1 / span 6; align-self: start;
+    position: sticky; top: calc(var(--appbar-h, 64px) + 1rem);
+    max-height: calc(100vh - var(--appbar-h, 64px) - 2rem);
+    display: flex; flex-direction: column; margin-bottom: 1.25rem;
+  }
+  /* with the start screen showing, the sidebar starts under it */
+  #tab-cut.start-screen .cut-columns > .clips-panel { grid-row: auto; position: static; max-height: none; }
+  .clips-panel .list { flex: 1 1 auto; max-height: none; min-height: 120px; }
+  .clips-panel .clip-editor { flex: none; }
+  .clips-panel .panel-foot { flex: none; margin-top: .75rem; padding-top: .75rem; }
+  .clips-panel .clips-foot .btn { flex: 1; padding: .55rem .6rem; font-size: .9rem; }
+  .clips-panel .panel-head { margin-bottom: .6rem; }
+  .clips-panel .panel-head .sub { display: none; }
+  .clips-panel .clip-editor { padding: .7rem .75rem; margin-bottom: .6rem; }
+  .clips-panel .edge-links { gap: .15rem .6rem; }
+  .clips-panel .edges { grid-template-columns: 1fr 1fr; }
+  #wave { height: clamp(180px, 30vh, 320px); }
+}
 
 /* ---------- Small screens ---------- */
 @media (max-width: 900px) {

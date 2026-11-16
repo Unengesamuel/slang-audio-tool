@@ -102,6 +102,32 @@ const clips = ['a1', 'a2'].map((n) => { const f = path.join(TMP, n + '.wav'); wr
     const expected = before + (100 / width) * c.viewDur; // dragging 100 px left moves the view right by 100 px worth of time
     check('one finger drags the view along', Math.abs(c.viewStart - expected) < 0.02 && c.n === 3, `${before} → ${c.viewStart}, expected ${expected}`);
 
+    // ---------- laptop: layout and mouse wheel / trackpad ----------
+    await page.setViewportSize({ width: 1366, height: 768 }); // a common laptop screen
+    await page.waitForTimeout(100);
+    const wave = await page.locator('#wave').boundingBox();
+    const side = await page.locator('.clips-panel').boundingBox();
+    check('laptop: the Clips panel is a sidebar beside the waveform', side.x >= wave.x + wave.width && side.y < wave.y + wave.height);
+    check('laptop: the selected clip editor is on screen with the waveform', (await page.locator('#seg-panel').boundingBox()).y + 100 < 768);
+    await page.mouse.move(wave.x + wave.width / 2, wave.y + wave.height / 2);
+    let v0 = await cut();
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(150);
+    let v1 = await cut();
+    check('laptop: plain scrolling over the waveform does not zoom (the page scrolls)', v1.viewDur === v0.viewDur && v1.viewStart === v0.viewStart);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const w2 = await page.locator('#wave').boundingBox();
+    await page.mouse.move(w2.x + w2.width / 2, w2.y + w2.height / 2);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -200);
+    await page.keyboard.up('Control');
+    v1 = await cut();
+    check('laptop: Ctrl + scroll (or trackpad pinch) zooms in', v1.viewDur < v0.viewDur * 0.8, `${v0.viewDur} → ${v1.viewDur}`);
+    await page.mouse.wheel(150, 0);
+    const v2 = await cut();
+    check('laptop: sideways scrolling moves along the recording', v2.viewStart > v1.viewStart && Math.abs(v2.viewDur - v1.viewDur) < 1e-9);
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     // ---------- speed, loop, original/cleaned ----------
     await page.selectOption('#speed', '0.5');
     check('playback speed can be set to 0.5×', (await page.evaluate(() => SAT.player.rate)) === 0.5);
