@@ -1,11 +1,11 @@
 {
   "name": "slang-audio-tool",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "description": "Browser app to cut, name, clean, sort and convert audio clips to WAV for the Slanguage project.",
   "scripts": {
     "start": "npx --yes http-server -p 8080 -c-1 .",
-    "test": "node tests/smoke.test.js",
+    "test": "node tests/smoke.test.js && node tests/editor.test.js",
     "test:slicer": "node tests/slicer-accuracy.test.js"
   },
   "devDependencies": {

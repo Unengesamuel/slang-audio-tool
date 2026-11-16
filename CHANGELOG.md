@@ -3,6 +3,30 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.8.0 — 2026-11-16
+
+### Added
+- **Save and continue later.** Recordings (and folders of clips) and all the work on them are saved on the device
+  automatically, in the browser's database. The start screen has **Continue where you left off** (with how much space is
+  used), and opening the same file again continues it. The editor shows *Saved on this device*.
+- **Editing toolbar:** Undo/Redo (200 steps), Split at the playhead, Join with next clip, Previous/Next clip, zoom in/out,
+  zoom to clip, show all, playback speed (0.5–1.5×) and Loop.
+- **Overview strip** of the whole recording under the waveform: tap or drag to jump around long recordings.
+- **Touch gestures:** pinch to zoom, one-finger scrolling of the waveform.
+- **Hear start / Hear end** in the clip editor, to check a cut quickly.
+- **Echo (room sound) reduction** in Output settings → Clean-up (Gentle / Medium / Strong).
+- **Original / Cleaned** switch on each clip to compare the clean-up.
+- New keyboard shortcuts: X split, J join, Ctrl+Z / Ctrl+Shift+Z, + / −, Z, F, L, Shift+N.
+- `tests/editor.test.js` (29 checks), now part of `npm test`; shared test helpers in `tests/helpers.js`.
+
+### Changed
+- The scroll bar under the waveform is replaced by the overview strip; the closest zoom is now 0.5 s.
+- On touch screens, dragging on empty waveform space scrolls instead of creating a clip (use Mark start/end or Split).
+
+### Fixed
+- The save indicator now switches to *Saving…* as soon as something changes, and work is saved at once when the page is
+  closed or hidden. Before, an edit made just before closing could be lost.
+
 ## 1.7.0 — 2026-11-15
 
 ### Added

@@ -36,6 +36,18 @@
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.5-4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5m5 5H9.5a5.5 5.5 0 0 0 0 11H13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 7.5 20 17M8 16.5 20 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-merge" viewBox="0 0 24 24"><rect x="3" y="7" width="7" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="7" width="7" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 12h4" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14M18 6l-8 6 8 6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14M6 6l8 6-8 6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+      <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.5-4.5M8.5 11h5M11 8.5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-4.5-4.5M8.5 11h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-focus" viewBox="0 0 24 24"><path d="M4 9V5h4M16 5h4v4M20 15v4h-4M8 19H4v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><rect x="9" y="9" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -59,6 +71,17 @@
   <main>
     <!-- ============================== CUT & NAME ============================== -->
     <section id="tab-cut" class="tabpanel active">
+
+      <section id="recent" class="panel recent" hidden aria-labelledby="recent-title">
+        <header class="panel-head">
+          <div>
+            <h2 id="recent-title">Continue where you left off</h2>
+            <p class="sub">Your recordings and clips are saved on this device as you work.</p>
+          </div>
+          <span id="recent-usage" class="count"></span>
+        </header>
+        <ul id="recent-list" class="recent-list"></ul>
+      </section>
 
       <div id="cut-empty" class="dropzone">
         <div class="dz-option">
@@ -94,7 +117,7 @@
           <span class="file-icon"><svg class="i"><use href="#i-folder"/></svg></span>
           <div>
             <div id="batch-name" class="file-name">—</div>
-            <div id="batch-info" class="sub">—</div>
+            <div class="meta-line"><span id="batch-info" class="sub">—</span><span id="batch-save-status" class="save-status"></span></div>
           </div>
         </div>
         <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
@@ -107,7 +130,7 @@
             <span class="file-icon"><svg class="i"><use href="#i-file"/></svg></span>
             <div>
               <div id="cut-file-info" class="file-name">—</div>
-              <div id="time" class="time">0:00.00 / 0:00.00</div>
+              <div class="meta-line"><span id="time" class="time">0:00.00 / 0:00.00</span><span id="save-status" class="save-status"></span></div>
             </div>
           </div>
           <div class="head-actions">
@@ -119,8 +142,39 @@
           </div>
         </div>
 
-        <div class="wave-wrap"><canvas id="wave" height="180"></canvas></div>
-        <input id="wave-scroll" class="scroll" type="range" min="0" max="1000" value="0" step="1" aria-label="Scroll waveform">
+        <div class="wave-wrap"><canvas id="wave" height="180" aria-label="Waveform. Tap to move the playhead; drag a clip's yellow edge to adjust it."></canvas></div>
+        <canvas id="overview" class="overview" height="34" aria-label="Whole recording. Tap or drag to move around."></canvas>
+
+        <div class="edit-bar" role="toolbar" aria-label="Editing">
+          <div class="tool-group">
+            <button id="btn-undo" class="tool-btn" title="Undo (Ctrl+Z)" disabled><svg class="i"><use href="#i-undo"/></svg><span>Undo</span></button>
+            <button id="btn-redo" class="tool-btn" title="Redo (Ctrl+Shift+Z)" disabled><svg class="i"><use href="#i-redo"/></svg><span>Redo</span></button>
+          </div>
+          <div class="tool-group">
+            <button id="btn-split-here" class="tool-btn" title="Split the clip at the playhead (X)"><svg class="i"><use href="#i-scissors"/></svg><span>Split</span></button>
+            <button id="btn-merge" class="tool-btn" title="Join the selected clip with the next one (J)"><svg class="i"><use href="#i-merge"/></svg><span>Join next</span></button>
+          </div>
+          <div class="tool-group">
+            <button id="btn-prev" class="tool-btn" title="Previous clip (Shift+N)"><svg class="i"><use href="#i-prev"/></svg><span>Previous</span></button>
+            <button id="btn-next" class="tool-btn" title="Next clip (N)"><svg class="i"><use href="#i-next"/></svg><span>Next</span></button>
+          </div>
+          <div class="tool-group">
+            <button id="btn-zoom-out" class="tool-btn icon-only" title="Zoom out (−)" aria-label="Zoom out"><svg class="i"><use href="#i-zoom-out"/></svg></button>
+            <button id="btn-zoom-in" class="tool-btn icon-only" title="Zoom in (+)" aria-label="Zoom in"><svg class="i"><use href="#i-zoom-in"/></svg></button>
+            <button id="btn-zoom-clip" class="tool-btn" title="Zoom to the selected clip (Z)"><svg class="i"><use href="#i-focus"/></svg><span>Clip</span></button>
+            <button id="btn-zoom-fit" class="tool-btn" title="Show the whole recording (F)"><svg class="i"><use href="#i-fit"/></svg><span>All</span></button>
+          </div>
+          <div class="tool-group">
+            <select id="speed" class="speed" title="Playback speed" aria-label="Playback speed">
+              <option value="0.5">0.5×</option>
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+            </select>
+            <button id="btn-loop" class="tool-btn" aria-pressed="false" title="Repeat the clip while it plays (L)"><svg class="i"><use href="#i-loop"/></svg><span>Loop</span></button>
+          </div>
+        </div>
 
         <div class="transport">
           <button id="btn-play" class="round-btn" title="Play / pause (Space)" aria-label="Play"><svg class="i"><use href="#i-play"/></svg></button>
@@ -135,7 +189,7 @@
             <input id="zoom" type="range" min="0" max="1000" value="0" aria-label="Zoom">
           </label>
         </div>
-        <p id="mark-info" class="hint">Play the recording and press <b>Mark start</b> when a sentence begins and <b>Mark end</b> when it finishes. You can also drag across the waveform.</p>
+        <p id="mark-info" class="hint">Play the recording and press <b>Mark start</b> when a sentence begins and <b>Mark end</b> when it finishes. <span class="touch-hint">On a phone: drag to scroll, pinch to zoom, drag a yellow edge to adjust a clip.</span><span class="mouse-hint">You can also drag across the waveform to make a clip.</span></p>
 
         <section class="slicer" aria-labelledby="slicer-title">
           <div class="slicer-main">
@@ -252,6 +306,10 @@
           <div id="seg-panel" class="subpanel clip-editor" hidden>
             <div class="clip-editor-head">
               <strong id="seg-title">Clip</strong>
+              <div class="segmented mini" role="radiogroup" aria-label="Play the clip">
+                <label title="Play the clip as recorded"><input type="radio" name="hear-mode" value="original" checked><span>Original</span></label>
+                <label title="Play the clip with the clean-up from Output settings"><input type="radio" name="hear-mode" value="cleaned"><span>Cleaned</span></label>
+              </div>
               <div class="icon-actions">
                 <button id="seg-play" class="btn sm"><svg class="i"><use href="#i-play"/></svg> Play</button>
                 <button id="seg-download" class="icon-btn" title="Download this clip as WAV" aria-label="Download WAV"><svg class="i"><use href="#i-download"/></svg></button>
@@ -271,7 +329,10 @@
                   <input id="seg-start" type="number" step="0.01" min="0" aria-label="Start (seconds)">
                   <button class="step" data-nudge="start" data-d="0.05" aria-label="Start later">+</button>
                 </div>
-                <button class="link-btn" id="seg-start-here">Set to playhead</button>
+                <div class="edge-links">
+                  <button class="link-btn" id="seg-start-here">Set to playhead</button>
+                  <button class="link-btn" id="seg-hear-start" title="Play from just before the start">Hear start</button>
+                </div>
               </div>
               <div class="edge">
                 <span class="edge-label">End</span>
@@ -280,7 +341,10 @@
                   <input id="seg-end" type="number" step="0.01" min="0" aria-label="End (seconds)">
                   <button class="step" data-nudge="end" data-d="0.05" aria-label="End later">+</button>
                 </div>
-                <button class="link-btn" id="seg-end-here">Set to playhead</button>
+                <div class="edge-links">
+                  <button class="link-btn" id="seg-end-here">Set to playhead</button>
+                  <button class="link-btn" id="seg-hear-end" title="Play the last moment of the clip and just after it">Hear end</button>
+                </div>
               </div>
             </div>
           </div>
@@ -408,8 +472,14 @@ tiv: tv, tiv</textarea>
           <li>Press <b>Convert &amp; export</b>. The ZIP has one folder per language with every file converted to WAV.</li>
         </ol>
 
-        <h3>4 · Reducing background noise</h3>
-        <p>Turn on <b>Reduce background noise</b> and <b>Preview with clean-up</b> in output settings, then play a clip to hear the result before exporting. Start between 12 and 18 dB; much higher can make voices sound hollow.</p>
+        <h3>Saving and continuing later</h3>
+        <p>Your work is saved on this device automatically, including the recording itself. Close the site whenever you like; next time press <b>Continue</b> on the start screen. Saved work stays in this browser on this device.</p>
+
+        <h3>Editing tools</h3>
+        <p>Below the waveform: an overview of the whole recording (tap it to jump), then <b>Undo/Redo</b>, <b>Split</b> (at the playhead), <b>Join next</b>, <b>Previous/Next</b> clip, zoom buttons, playback <b>speed</b> and <b>Loop</b>. On a phone, drag the waveform to scroll and pinch to zoom. In a clip, <b>Hear start</b> / <b>Hear end</b> play just around the cut.</p>
+
+        <h3>4 · Reducing background noise and echo</h3>
+        <p>Turn on <b>Reduce background noise</b> and/or <b>Reduce echo</b> in output settings, then switch a clip between <b>Original</b> and <b>Cleaned</b> to compare. For background noise, start between 12 and 18 dB; for echo, start with Medium. Too much clean-up can make voices sound hollow or robotic.</p>
 
         <h3>Keyboard shortcuts</h3>
         <table class="shortcuts">
@@ -418,7 +488,13 @@ tiv: tv, tiv</textarea>
           <tr><td><kbd>E</kbd></td><td>Mark end and add clip</td></tr>
           <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Move 1 second (hold Shift for 5)</td></tr>
           <tr><td><kbd>P</kbd></td><td>Play selected clip</td></tr>
-          <tr><td><kbd>N</kbd></td><td>Next clip</td></tr>
+          <tr><td><kbd>N</kbd> / <kbd>Shift</kbd>+<kbd>N</kbd></td><td>Next / previous clip</td></tr>
+          <tr><td><kbd>X</kbd></td><td>Split the clip at the playhead</td></tr>
+          <tr><td><kbd>J</kbd></td><td>Join the selected clip with the next one</td></tr>
+          <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>
+          <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Zoom in / out</td></tr>
+          <tr><td><kbd>Z</kbd> / <kbd>F</kbd></td><td>Zoom to the selected clip / show the whole recording</td></tr>
+          <tr><td><kbd>L</kbd></td><td>Loop on / off</td></tr>
           <tr><td><kbd>Delete</kbd></td><td>Delete selected clip</td></tr>
           <tr><td><kbd>Esc</kbd></td><td>Cancel a started mark</td></tr>
         </table>
@@ -473,10 +549,19 @@ tiv: tv, tiv</textarea>
           <label class="range-field">Strength <output id="set-strength-out">18 dB</output>
             <input id="set-strength" type="range" min="6" max="36" step="1" value="18">
           </label>
+          <label class="switch"><input id="set-dereverb" type="checkbox"><span></span> Reduce echo (room sound)</label>
+          <label class="range-field">Amount
+            <select id="set-dereverb-strength">
+              <option value="gentle">Gentle — small room</option>
+              <option value="medium" selected>Medium</option>
+              <option value="strong">Strong — large or empty room</option>
+            </select>
+          </label>
           <label class="switch"><input id="set-highpass" type="checkbox" checked><span></span> Remove low rumble (below 80 Hz)</label>
           <label class="switch"><input id="set-trim" type="checkbox"><span></span> Trim silence at the start and end</label>
           <label class="switch"><input id="set-normalize" type="checkbox" checked><span></span> Even out volume</label>
           <label class="switch"><input id="set-preview" type="checkbox"><span></span> Preview with clean-up when playing clips</label>
+          <p class="hint">Tip: switch a clip between <b>Original</b> and <b>Cleaned</b> to compare. Too much clean-up can make voices sound hollow — use the lowest setting that sounds clean.</p>
         </fieldset>
       </div>
 
@@ -579,6 +664,7 @@ tiv: tv, tiv</textarea>
   <script src="js/denoise.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/airtable.js"></script>
+  <script src="js/store.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

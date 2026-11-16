@@ -81,6 +81,7 @@
     settings: {
       rate: 16000, bits: 16, template: '{name}', underscores: false, folders: true,
       denoise: false, denoiseStrength: 18, highpass: true, trim: false, normalize: true, preview: false,
+      dereverb: false, dereverbStrength: 'medium',
     },
     sentences: [], // [{text, lang}]
     // How clips get their names: 'sentences' (from the list) or 'sequence' (ANI_6051, ANI_6052, …)
@@ -91,6 +92,7 @@
       viewStart: 0, viewDur: 1, noise: null, profile: null, key: null,
       // batch = true when a folder of ready-cut clips is open: every clip has its own `buffer` and `source` file
       batch: false, batchName: '',
+      projectId: null, // the saved project this work belongs to (see js/store.js)
     },
     sort: { items: [], nextId: 1 },
   };
@@ -98,11 +100,12 @@
   // ------------------------------------------------------------------ persistence
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) { saved = {}; }
-  let saveTimer;
+  let saveTimer = null;
   /** Save to this browser. Normally waits 0.3 s so typing doesn't save on every key; save(true) saves right away. */
   function save(now) {
     clearTimeout(saveTimer);
     const run = () => {
+      saveTimer = null;
       saved.settings = S.settings;
       saved.sentencesText = $('sentences').value;
       saved.defaultLang = $('default-lang').value;
@@ -124,26 +127,185 @@
         for (const k of keys.slice(20)) delete saved.files[k];
       }
       try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch (e) { /* storage full or blocked */ }
+      if (S.cut.projectId) saveProject();
     };
+    if (S.cut.projectId) setSaveStatus('saving'); // honest straight away: not saved until the write is done
     if (now) run(); else saveTimer = setTimeout(run, 300);
+  }
+  // closing the tab, switching app or locking the phone: save at once, don't wait for the 0.3 s pause
+  const flushSave = () => { if (saveTimer) save(true); };
+  window.addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+
+  // ------------------------------------------------------------------ saved projects
+  // A "project" is one recording (or folder of clips) plus all the work on it, kept in this browser's
+  // database (js/store.js), so people can close the site and continue later — even after a restart.
+  const serializeSeg = (s) => ({
+    start: s.start, end: s.end, forced: !!s.forced, name: s.name, lang: s.lang,
+    customName: !!s.customName, customLang: !!s.customLang, folderLang: s.folderLang || '', source: s.source || '', fileIndex: s.fileIndex,
+  });
+  function projectState() {
+    const c = S.cut;
+    return {
+      segments: c.segments.map(serializeSeg), selected: c.selected, playhead: c.playhead,
+      viewStart: c.viewStart, viewDur: c.viewDur, noise: c.noise, sliceTarget: $('slice-target').value,
+    };
+  }
+  function projectSummary() {
+    const c = S.cut;
+    const duration = c.batch ? c.segments.reduce((sum, s) => sum + (s.end - s.start), 0) : c.duration;
+    return { clipCount: c.segments.length, duration };
+  }
+  function setSaveStatus(kind) {
+    const el = S.cut.batch ? $('batch-save-status') : $('save-status');
+    const other = S.cut.batch ? $('save-status') : $('batch-save-status');
+    other.textContent = '';
+    el.classList.toggle('warn', kind === 'failed' || kind === 'off');
+    el.textContent = { saving: 'Saving…', saved: 'Saved on this device', failed: 'Not saved — device storage is full', off: 'Not saved on this device' }[kind] || '';
+    if (kind === 'saved') el.title = 'Last saved ' + new Date().toLocaleTimeString();
+  }
+  let projectWrite = Promise.resolve();
+  function saveProject() {
+    const id = S.cut.projectId;
+    const state = projectState(), extra = projectSummary(); // read now, the save happens a moment later
+    setSaveStatus('saving');
+    projectWrite = projectWrite
+      .then(() => SAT.store.saveState(id, state, extra))
+      .then(() => { if (S.cut.projectId === id) setSaveStatus('saved'); })
+      .catch((err) => { console.warn('save failed', err); if (S.cut.projectId === id) setSaveStatus('failed'); });
+    return projectWrite;
+  }
+  /** Find a saved project for the same file(s): same kind, name and total size. */
+  async function findProject(kind, name, bytes) {
+    try {
+      const all = await SAT.store.listProjects();
+      return all.find((p) => p.kind === kind && p.name === name && p.bytes === bytes) || null;
+    } catch (e) { return null; }
+  }
+  /** Keep a copy of newly opened audio, so the work can be continued later. */
+  async function startProject(kind, name, files) {
+    const c = S.cut;
+    const marker = {};
+    c.projectMarker = marker;
+    setSaveStatus('saving');
+    try {
+      const p = await SAT.store.createProject({ kind, name, files, state: projectState() });
+      if (c.projectMarker !== marker) return; // something else was opened meanwhile
+      c.projectId = p.id;
+      saveProject();
+    } catch (err) {
+      console.warn('could not save project', err);
+      if (c.projectMarker !== marker) return;
+      setSaveStatus(/quota|space/i.test(String(err && (err.name + err.message))) ? 'failed' : 'off');
+      toast('This browser could not keep a copy of the audio, so you will need to open the file again next time. Clip positions are still remembered.', 7000);
+    }
+  }
+  function restoreState(state) {
+    const c = S.cut;
+    if (!state) return;
+    c.selected = state.selected != null ? Math.min(state.selected, c.segments.length - 1) : -1;
+    if (!c.batch) {
+      c.playhead = clamp(state.playhead || 0, 0, c.duration);
+      if (state.viewDur) { c.viewDur = clamp(state.viewDur, Math.min(0.5, c.duration), c.duration); c.viewStart = clamp(state.viewStart || 0, 0, Math.max(0, c.duration - c.viewDur)); }
+      c.noise = state.noise || null;
+      if (c.noise) $('noise-info').textContent = `Custom: ${fmt(c.noise.start)} – ${fmt(c.noise.end)} is used as the noise sample.`;
+    }
+    $('slice-target').value = state.sliceTarget || '';
+  }
+
+  const fmtBytes = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB');
+  function fmtAgo(t) {
+    const s = (Date.now() - t) / 1000;
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.round(s / 60) + ' min ago';
+    if (s < 86400) return Math.round(s / 3600) + ' h ago';
+    if (s < 86400 * 7) return Math.round(s / 86400) + ' day' + (s < 86400 * 1.5 ? '' : 's') + ' ago';
+    return new Date(t).toLocaleDateString();
+  }
+  const fmtLength = (sec) => { sec = Math.round(sec || 0); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
+
+  /** The "Continue where you left off" list on the start screen. */
+  async function renderRecent() {
+    let list = [];
+    try { list = await SAT.store.listProjects(); } catch (e) { /* no storage: list stays empty */ }
+    const show = list.length && !$('cut-empty').hidden;
+    $('recent').hidden = !show;
+    if (!show) return;
+    $('recent-list').innerHTML = list.map((p) => `<li data-project="${esc(p.id)}">
+        <span class="file-icon">${icon(p.kind === 'folder' ? 'folder' : 'file')}</span>
+        <div class="recent-main">
+          <div class="recent-name" title="${esc(p.name)}">${esc(p.name)}</div>
+          <div class="recent-meta">${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtLength(p.duration)} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
+        </div>
+        <button class="btn sm primary" data-resume>Continue</button>
+        <button class="icon-btn danger" data-forget title="Delete from this device" aria-label="Delete ${esc(p.name)} from this device">${icon('trash')}</button>
+      </li>`).join('');
+    const u = await SAT.store.usage();
+    $('recent-usage').textContent = u && u.used ? `${fmtBytes(u.used)} used` : '';
+  }
+  $('recent-list').addEventListener('click', async (e) => {
+    const li = e.target.closest('li[data-project]');
+    if (!li) return;
+    const id = li.dataset.project;
+    if (e.target.closest('[data-forget]')) {
+      const name = li.querySelector('.recent-name').textContent;
+      if (!confirm(`Delete “${name}” and its clips from this device? Your original file is not affected.`)) return;
+      await SAT.store.deleteProject(id);
+      renderRecent();
+      toast('Deleted from this device.');
+    } else if (e.target.closest('[data-resume]')) {
+      resumeProject(id);
+    }
+  });
+  async function resumeProject(id) {
+    busy('Opening your saved work…');
+    try {
+      const p = await SAT.store.getProject(id);
+      const rows = await SAT.store.getFiles(id);
+      if (!p || !rows.length) { done(); return toast('That saved work could not be found.'); }
+      const files = rows.map((r) => {
+        const f = new File([r.blob], r.name, { type: r.blob.type });
+        f.relPath = r.path;
+        return f;
+      });
+      if (p.kind === 'folder') await loadCutBatch(files, p.name, p);
+      else await loadCutFile(files[0], p);
+    } catch (err) {
+      console.error(err);
+      done();
+      toast('Could not open the saved work: ' + err.message, 6000);
+    }
   }
 
   // ------------------------------------------------------------------ player
   const player = (SAT.player = {
     ctx: null, src: null, startedAt: 0, offset: 0, owner: null, onStop: null,
+    rate: 1,          // playback speed (0.5 – 1.5); the pitch changes with it, like a tape
+    loop: null,       // { start, end } while a looping clip plays
     ensure() {
       if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       if (this.ctx.state === 'suspended') this.ctx.resume();
       return this.ctx;
     },
-    play(buffer, start, end, owner, onStop) {
+    /** Play `buffer` from `start` to `end` (seconds; end = null plays to the end). opts.loop repeats that range. */
+    play(buffer, start, end, owner, onStop, opts) {
       this.stop();
       const ctx = this.ensure();
       const s = ctx.createBufferSource();
       s.buffer = buffer;
+      s.playbackRate.value = this.rate;
       s.connect(ctx.destination);
       start = clamp(start || 0, 0, buffer.duration);
-      if (end != null) s.start(0, start, Math.max(0.01, end - start));
+      this.loop = null;
+      if (opts && opts.loop) {
+        const ls = opts.loopStart != null ? opts.loopStart : start;
+        const le = end != null ? end : buffer.duration;
+        s.loop = true;
+        s.loopStart = ls;
+        s.loopEnd = le;
+        this.loop = { start: ls, end: le };
+        s.start(0, start);
+      } else if (end != null) s.start(0, start, Math.max(0.01, end - start)); // duration is in buffer time
       else s.start(0, start);
       this.src = s;
       this.startedAt = ctx.currentTime;
@@ -156,13 +318,21 @@
     stop() {
       const s = this.src;
       const cb = this.onStop;
-      this.src = null; this.owner = null; this.onStop = null;
+      this.src = null; this.owner = null; this.onStop = null; this.loop = null;
       if (s) { try { s.stop(); } catch (e) { /* already stopped */ } }
       if (cb) cb();
       updatePlayButtons();
     },
     get playing() { return !!this.src; },
-    position() { return this.offset + (this.ctx.currentTime - this.startedAt); },
+    /** Where playback is now, in seconds of the buffer (allows for speed and looping). */
+    position() {
+      const p = this.offset + (this.ctx.currentTime - this.startedAt) * this.rate;
+      if (this.loop && p > this.loop.end) {
+        const len = this.loop.end - this.loop.start;
+        return len > 0 ? this.loop.start + ((p - this.loop.start) % len) : this.loop.start;
+      }
+      return p;
+    },
   });
 
   const icon = (name) => `<svg class="i"><use href="#i-${name}"/></svg>`;
@@ -200,6 +370,9 @@
     $('set-trim').checked = s.trim;
     $('set-normalize').checked = s.normalize;
     $('set-preview').checked = s.preview;
+    $('set-dereverb').checked = s.dereverb;
+    $('set-dereverb-strength').value = s.dereverbStrength;
+    syncHearMode();
 
     const read = () => {
       s.rate = +$('set-rate').value;
@@ -213,6 +386,9 @@
       s.trim = $('set-trim').checked;
       s.normalize = $('set-normalize').checked;
       s.preview = $('set-preview').checked;
+      s.dereverb = $('set-dereverb').checked;
+      s.dereverbStrength = $('set-dereverb-strength').value;
+      syncHearMode();
       $('set-strength-out').textContent = s.denoiseStrength + ' dB';
       S.cut.profile = null; // clean-up settings changed: rebuild noise fingerprint
       updateSummary();
@@ -222,11 +398,31 @@
     updateSummary();
   }
 
+  /** The clip's "Original / Cleaned" switch and the "Preview with clean-up" setting are the same thing. */
+  function syncHearMode() {
+    const v = S.settings.preview ? 'cleaned' : 'original';
+    document.querySelectorAll('input[name="hear-mode"]').forEach((r) => (r.checked = r.value === v));
+  }
+  document.querySelectorAll('input[name="hear-mode"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      S.settings.preview = r.value === 'cleaned';
+      $('set-preview').checked = S.settings.preview;
+      save();
+      const s = S.settings;
+      if (S.settings.preview && !s.denoise && !s.dereverb && !s.highpass && !s.normalize && !s.trim) {
+        toast('No clean-up is switched on yet — choose it in Output settings (top right).', 5000);
+      }
+      // play the clip again so the difference can be heard straight away
+      if (S.cut.selected >= 0) playSegment(S.cut.selected, true);
+    })
+  );
+
   /** Short text in the top bar, e.g. "WAV · 16 kHz · 16-bit · Noise reduction" */
   function updateSummary() {
     const s = S.settings;
     const parts = ['WAV', (s.rate / 1000).toString().replace(/\.0+$/, '') + ' kHz', s.bits + '-bit'];
     if (s.denoise) parts.push('Noise reduction');
+    if (s.dereverb) parts.push('Echo reduction');
     $('output-summary').textContent = parts.join(' · ');
   }
 
@@ -439,11 +635,13 @@
   function closeCut() {
     player.stop();
     save(true); // write now, while S.cut still describes the recording being closed
-    Object.assign(S.cut, { batch: false, segments: [], selected: -1, file: null, key: null, buffer: null, samples: null, peaks: null, markIn: null });
+    Object.assign(S.cut, { batch: false, segments: [], selected: -1, file: null, key: null, buffer: null, samples: null, peaks: null, markIn: null, projectId: null, projectMarker: null });
+    resetHistory();
     $('cut-batch').hidden = true;
     $('cut-editor').hidden = true;
     $('cut-empty').hidden = false;
     renderSegments();
+    projectWrite.then(renderRecent); // after the last save has been written
   }
   $('batch-close').addEventListener('click', closeCut);
   $('cut-close').addEventListener('click', closeCut);
@@ -477,7 +675,7 @@
   }
 
   /** Open many short files at once. Each file becomes one clip, named by the ID sequence or sentence list. */
-  async function loadCutBatch(fileList, label) {
+  async function loadCutBatch(fileList, label, project) {
     const files = fileList.filter(isAudio);
     const pathOf = (f) => f.relPath || f.webkitRelativePath || f.name;
     // order by file name (so tiv/ANI_6051 comes before english/ANI_6052), then by folder
@@ -495,7 +693,7 @@
         // sub-folder's name as its language — that is how this app's own exports are laid out
         const parts = pathOf(files[i]).split('/');
         const folderLang = parts.length >= 3 ? parts[parts.length - 2] : '';
-        segs.push({ start: 0, end: buffer.duration, buffer, file: files[i], source: pathOf(files[i]), folderLang, name: '', lang: '', customName: false, customLang: false });
+        segs.push({ start: 0, end: buffer.duration, buffer, file: files[i], fileIndex: i, source: pathOf(files[i]), folderLang, name: '', lang: '', customName: false, customLang: false });
       } catch (err) {
         console.warn('decode failed', files[i].name, err);
         failed++;
@@ -503,19 +701,40 @@
     }
     done();
     const c = S.cut;
+    const bytes = files.reduce((sum, f) => sum + f.size, 0);
+    if (!project) project = await findProject('folder', label, bytes);
+    let clips = segs;
+    if (project && project.state.segments) {
+      // put back the saved order, names and languages; clips removed earlier stay removed
+      const byIndex = new Map(segs.map((s) => [s.fileIndex, s]));
+      clips = project.state.segments.map((ss) => byIndex.has(ss.fileIndex) ? Object.assign(byIndex.get(ss.fileIndex), {
+        name: ss.name, lang: ss.lang, customName: ss.customName, customLang: ss.customLang, forced: false,
+      }) : null).filter(Boolean);
+    }
     Object.assign(c, {
-      batch: true, batchName: label, segments: segs, selected: segs.length ? 0 : -1,
+      batch: true, batchName: label, segments: clips, selected: clips.length ? 0 : -1,
       file: null, buffer: null, samples: null, peaks: null, key: null, markIn: null, noise: null, profile: null,
+      projectId: null, projectMarker: null,
     });
+    resetHistory();
+    if (project) restoreState(project.state);
     $('cut-empty').hidden = true;
+    $('recent').hidden = true;
     $('cut-editor').hidden = true;
     $('cut-batch').hidden = false;
     $('batch-name').textContent = label;
     syncAuto();
     renderBatchInfo();
     renderSegments();
-    if (failed) toast(`${failed} file(s) could not be opened and were skipped.`, 6000);
-    else toast(`Loaded ${segs.length} clips.`);
+    if (project) {
+      c.projectId = project.id;
+      setSaveStatus('saved');
+      toast(`Continuing where you left off: ${clips.length} clips.`);
+    } else {
+      startProject('folder', label, files.map((f) => ({ blob: f, name: f.name, path: pathOf(f) })));
+      if (failed) toast(`${failed} file(s) could not be opened and were skipped.`, 6000);
+      else toast(`Loaded ${segs.length} clips.`);
+    }
   }
 
   /** True when most files in the open folder are already named like IDs (ANI_6051.wav …). */
@@ -546,7 +765,8 @@
     return { samples: c.samples.slice(Math.floor(seg.start * c.sr), Math.ceil(seg.end * c.sr)), sr: c.sr, ownFile: false };
   }
 
-  async function loadCutFile(f) {
+  /** Open a long recording. `project` = continue saved work (from the "Continue where you left off" list). */
+  async function loadCutFile(f, project) {
     player.stop();
     busy('Decoding ' + f.name + '…');
     await sleep(30);
@@ -568,20 +788,35 @@
       c.noise = null;
       c.profile = null;
       c.batch = false;
+      c.projectId = null;
+      c.projectMarker = null;
+      resetHistory();
       $('cut-batch').hidden = true;
+      $('noise-info').textContent = NOISE_AUTO_TEXT;
       c.key = f.name + '|' + f.size;
-      const prev = saved.files && saved.files[c.key];
-      c.segments = prev ? prev.segments.map((s) => Object.assign({}, s)) : [];
+      // saved work for this file? (opened from the list, or the same file opened again)
+      if (!project) project = await findProject('recording', f.name, f.size);
+      const prev = !project && saved.files && saved.files[c.key]; // older versions kept only clip positions
+      const savedSegs = project ? project.state.segments || [] : prev ? prev.segments : [];
+      c.segments = savedSegs.map((s) => Object.assign({}, s));
+      if (project) restoreState(project.state);
       $('cut-editor').hidden = false;
       $('cut-empty').hidden = true;
+      $('recent').hidden = true;
       $('cut-file-info').textContent = f.name;
-      $('noise-info').textContent = NOISE_AUTO_TEXT;
-      $('zoom').value = 0;
       syncAuto();
       renderSegments();
       resizeCanvas();
-      if (prev && prev.segments.length) toast(`Restored ${prev.segments.length} clips from last time.`);
-      else if ($('slice-on-open').checked) { done(); await runAutoSlice(true); }
+      $('zoom').value = Math.round(clamp(zoomFrac(), 0, 1) * 1000);
+      if (project) {
+        c.projectId = project.id;
+        setSaveStatus('saved');
+        toast(c.segments.length ? `Continuing where you left off: ${c.segments.length} clips.` : 'Continuing your saved work.');
+      } else {
+        startProject('recording', f.name, [{ blob: f, name: f.name }]);
+        if (prev && prev.segments.length) toast(`Restored ${prev.segments.length} clips from last time.`);
+        else if ($('slice-on-open').checked) { done(); await runAutoSlice(true); }
+      }
     } catch (err) {
       console.error(err);
       toast('Could not open this file. It may be damaged or in an unsupported format.', 6000);
@@ -624,6 +859,7 @@
     start = clamp(start, 0, S.cut.duration);
     end = clamp(end, 0, S.cut.duration);
     if (end - start < 0.05) return null;
+    checkpoint();
     const seg = { start, end, name: '', lang: '', customName: false, customLang: false };
     S.cut.segments.push(seg);
     S.cut.selected = S.cut.segments.length - 1;
@@ -635,7 +871,8 @@
     return seg;
   }
   function deleteSegment(i) {
-    if (i < 0) return;
+    if (i < 0 || !S.cut.segments[i]) return;
+    checkpoint();
     S.cut.segments.splice(i, 1);
     S.cut.selected = Math.min(i, S.cut.segments.length - 1);
     syncAuto();
@@ -720,11 +957,11 @@
       const a = clipAudio(seg);
       const out = await SAT.audio.process(a.samples, a.sr, Object.assign({}, S.settings, { rate: 0 }), a.ownFile ? null : await cutProfile());
       done();
-      player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'segprev');
+      player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'segprev', null, { loop: loopOn() });
     } else if (seg.buffer) {
-      player.play(seg.buffer, 0, null, 'segprev'); // 'segprev': don't move the long recording's playhead
+      player.play(seg.buffer, 0, null, 'segprev', null, { loop: loopOn() }); // 'segprev': don't move the long recording's playhead
     } else {
-      player.play(c.buffer, seg.start, seg.end, 'seg');
+      player.play(c.buffer, seg.start, seg.end, 'seg', null, { loop: loopOn() });
       startTick();
     }
   }
@@ -743,9 +980,14 @@
     const base = buildName(S.settings.template, { name: seg.name, n: String(c.selected + 1).padStart(3, '0'), lang: seg.lang }) || 'clip_' + (c.selected + 1);
     download(new Blob([wav], { type: 'audio/wav' }), base + '.wav');
   });
+  // typing a name or language: one undo step per visit to the box, not one per key
+  let typingCheckpointed = false;
+  ['seg-name', 'seg-lang'].forEach((id) => $(id).addEventListener('focus', () => (typingCheckpointed = false)));
+  const typingCheckpoint = () => { if (!typingCheckpointed) { checkpoint(); typingCheckpointed = true; } };
   $('seg-name').addEventListener('input', (e) => {
     const seg = S.cut.segments[S.cut.selected];
     if (!seg) return;
+    typingCheckpoint();
     seg.name = e.target.value;
     seg.customName = true;
     const li = $('seg-list').children[S.cut.selected];
@@ -759,6 +1001,7 @@
   $('seg-lang').addEventListener('input', (e) => {
     const seg = S.cut.segments[S.cut.selected];
     if (!seg) return;
+    typingCheckpoint();
     seg.lang = e.target.value.trim();
     seg.customLang = true;
     renderSegments(); // the panel's inputs keep focus; only the list is redrawn
@@ -768,6 +1011,7 @@
     const c = S.cut;
     const seg = c.segments[c.selected];
     if (!seg || !isFinite(value)) return;
+    checkpoint();
     if (edge === 'start') seg.start = clamp(value, 0, seg.end - 0.05);
     else seg.end = clamp(value, seg.start + 0.05, c.duration);
     seg.forced = false; // the user has checked/adjusted it
@@ -788,13 +1032,157 @@
     })
   );
   $('btn-clear-segs').addEventListener('click', () => {
-    if (!S.cut.segments.length || !confirm(S.cut.batch ? 'Remove all clips from the list? Your files are not deleted.' : 'Delete all clips for this recording?')) return;
+    if (!S.cut.segments.length || !confirm(S.cut.batch ? 'Remove all clips from the list? Your files are not deleted.' : 'Delete all clips for this recording? (You can undo this.)')) return;
+    checkpoint();
     S.cut.segments = [];
     S.cut.selected = -1;
     renderSegments();
     drawWave();
     save();
   });
+
+  // ------------------------------------------------------------------ cut: editing tools
+  // Undo / redo: before every change to the clips, checkpoint() stores a copy of them.
+  const history = { undo: [], redo: [] };
+  const HISTORY_LIMIT = 200;
+  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected });
+  function checkpoint() {
+    history.undo.push(snapshot());
+    if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
+    history.redo = [];
+    renderHistory();
+  }
+  function resetHistory() { history.undo = []; history.redo = []; renderHistory(); }
+  function renderHistory() {
+    $('btn-undo').disabled = !history.undo.length;
+    $('btn-redo').disabled = !history.redo.length;
+  }
+  function applySnapshot(snap) {
+    S.cut.segments = snap.segs.map((s) => Object.assign({}, s));
+    S.cut.selected = Math.min(snap.sel, S.cut.segments.length - 1);
+    syncAuto(); renderSegments(); drawWave(); save();
+  }
+  function undo() {
+    if (!history.undo.length) return;
+    history.redo.push(snapshot());
+    applySnapshot(history.undo.pop());
+    renderHistory();
+    toast('Undone');
+  }
+  function redo() {
+    if (!history.redo.length) return;
+    history.undo.push(snapshot());
+    applySnapshot(history.redo.pop());
+    renderHistory();
+    toast('Redone');
+  }
+  $('btn-undo').addEventListener('click', undo);
+  $('btn-redo').addEventListener('click', redo);
+
+  /** Split the clip under the playhead in two, at the playhead. */
+  function splitAtPlayhead() {
+    const c = S.cut;
+    if (!c.samples) return;
+    const t = currentTime();
+    const i = c.segments.findIndex((s) => t > s.start + 0.05 && t < s.end - 0.05);
+    if (i < 0) return toast('Put the playhead inside a clip first (tap the waveform where you want to cut).', 5000);
+    if (player.playing) { c.playhead = t; player.stop(); }
+    checkpoint();
+    const a = c.segments[i];
+    const b = Object.assign({}, a, { start: t, forced: false, name: '', customName: false });
+    a.end = t;
+    a.forced = false;
+    c.segments.splice(i + 1, 0, b);
+    c.selected = i + 1;
+    syncAuto(); renderSegments(); drawWave(); save();
+    toast(`Split clip ${i + 1} in two.`);
+  }
+  /** Join the selected clip with the one after it. */
+  function joinWithNext() {
+    const c = S.cut;
+    const i = c.selected;
+    if (c.batch || i < 0 || i >= c.segments.length - 1) return toast('Select a clip that has another clip after it.');
+    checkpoint();
+    const a = c.segments[i], b = c.segments[i + 1];
+    a.end = Math.max(a.end, b.end);
+    a.forced = false;
+    c.segments.splice(i + 1, 1);
+    syncAuto(); renderSegments(); drawWave(); save();
+    toast(`Joined clips ${i + 1} and ${i + 2}.`);
+  }
+  function stepClip(dir) {
+    const c = S.cut;
+    if (!c.segments.length) return;
+    const i = clamp((c.selected < 0 ? (dir > 0 ? -1 : c.segments.length) : c.selected) + dir, 0, c.segments.length - 1);
+    selectSegment(i, true);
+    playSegment(i, true);
+  }
+  $('btn-split-here').addEventListener('click', splitAtPlayhead);
+  $('btn-merge').addEventListener('click', joinWithNext);
+  $('btn-prev').addEventListener('click', () => stepClip(-1));
+  $('btn-next').addEventListener('click', () => stepClip(1));
+
+  /** Show `dur` seconds of the recording starting at `start` (kept inside the recording). */
+  function setView(start, dur) {
+    const c = S.cut;
+    c.viewDur = clamp(dur, Math.min(MIN_VIEW, c.duration), c.duration);
+    c.viewStart = clamp(start, 0, Math.max(0, c.duration - c.viewDur));
+    $('zoom').value = Math.round(clamp(zoomFrac(), 0, 1) * 1000);
+    drawWave();
+  }
+  function zoomBy(factor) {
+    const c = S.cut;
+    if (!c.samples) return;
+    const anchor = player.playing || (c.playhead >= c.viewStart && c.playhead <= c.viewStart + c.viewDur) ? c.playhead : c.viewStart + c.viewDur / 2;
+    const rel = (anchor - c.viewStart) / c.viewDur;
+    const dur = c.viewDur * factor;
+    setView(anchor - rel * clamp(dur, MIN_VIEW, c.duration), dur);
+  }
+  function zoomToClip() {
+    const c = S.cut;
+    const seg = c.segments[c.selected];
+    if (!seg || seg.buffer) return toast('Select a clip first.');
+    const len = seg.end - seg.start;
+    const margin = Math.max(0.3, len * 0.15);
+    setView(seg.start - margin, len + 2 * margin);
+  }
+  $('btn-zoom-in').addEventListener('click', () => zoomBy(0.5));
+  $('btn-zoom-out').addEventListener('click', () => zoomBy(2));
+  $('btn-zoom-clip').addEventListener('click', zoomToClip);
+  $('btn-zoom-fit').addEventListener('click', () => { if (S.cut.samples) setView(0, S.cut.duration); });
+
+  // playback speed and loop
+  $('speed').addEventListener('change', () => {
+    const was = player.playing ? { owner: player.owner, pos: player.position() } : null;
+    player.rate = parseFloat($('speed').value) || 1;
+    // restart what was playing at the new speed, from where it was
+    if (was && was.owner === 'main') { player.play(S.cut.buffer, was.pos, null, 'main'); startTick(); }
+    else if (was && was.owner === 'seg') {
+      const seg = S.cut.segments[S.cut.selected];
+      if (seg) { player.play(S.cut.buffer, was.pos, seg.end, 'seg', null, loopOn() ? { loop: true, loopStart: seg.start } : null); startTick(); }
+    } else if (was) player.stop();
+  });
+  const loopOn = () => $('btn-loop').getAttribute('aria-pressed') === 'true';
+  function toggleLoop() {
+    const on = !loopOn();
+    $('btn-loop').setAttribute('aria-pressed', String(on));
+    toast(on ? 'Loop on — clips repeat until you press stop.' : 'Loop off');
+    if (segPlaying() && S.cut.selected >= 0) playSegment(S.cut.selected, true);
+  }
+  $('btn-loop').addEventListener('click', toggleLoop);
+
+  /** Hear just around a clip's start or end, to check the cut. */
+  function hearEdge(which) {
+    const c = S.cut;
+    const seg = c.segments[c.selected];
+    if (!seg || !c.buffer) return;
+    const from = which === 'start' ? Math.max(0, seg.start - 0.5) : Math.max(seg.start, seg.end - 1.5);
+    const to = which === 'start' ? Math.min(seg.end, seg.start + 1.5) : Math.min(c.duration, seg.end + 0.5);
+    player.play(c.buffer, from, to, 'seg');
+    startTick();
+  }
+  $('seg-hear-start').addEventListener('click', () => hearEdge('start'));
+  $('seg-hear-end').addEventListener('click', () => hearEdge('end'));
 
   // ------------------------------------------------------------------ cut: transport & marking
   function togglePlay() {
@@ -874,6 +1262,7 @@
       minSpeech: +$('split-min').value,
       pad: +$('split-pad').value,
     });
+    checkpoint();
     c.segments = segs.map((s) => ({ start: s.start, end: s.end, name: '', lang: '', customName: false, customLang: false }));
     c.selected = c.segments.length ? 0 : -1;
     syncAuto();
@@ -925,6 +1314,7 @@
       // show what the slicer chose, so "Split with these exact settings" can repeat or tweak it
       $('split-thr').value = r.thresholdDb;
       $('split-gap').value = r.minSilence;
+      if (c.segments.length) checkpoint(); // so "Undo" brings back the clips that were replaced
       c.segments = r.clips.map((s) => ({ start: s.start, end: s.end, forced: !!s.forced, name: '', lang: '', customName: false, customLang: false }));
       c.selected = c.segments.length ? 0 : -1;
       syncAuto();
@@ -1263,6 +1653,7 @@
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    resizeOverview();
     drawWave();
   }
   window.addEventListener('resize', resizeCanvas);
@@ -1346,15 +1737,93 @@
     g.fillRect(px - 1, 0, 2, H);
 
     $('time').textContent = fmt(c.playhead) + ' / ' + fmt(c.duration);
-    const maxStart = Math.max(0, c.duration - c.viewDur);
-    $('wave-scroll').value = maxStart ? Math.round((c.viewStart / maxStart) * 1000) : 0;
-    $('wave-scroll').disabled = !maxStart;
+    drawOverview();
   }
 
+  // ---- overview strip: the whole recording, the clips, and a frame showing the part on screen
+  const ov = $('overview');
+  const og = ov.getContext('2d');
+  let ovW = 0, ovH = 34, ovCache = null; // cached waveform image (redrawn only when the recording or width changes)
+  function resizeOverview() {
+    const dpr = window.devicePixelRatio || 1;
+    ovW = ov.clientWidth || 0;
+    ovH = ov.clientHeight || 34;
+    ov.width = Math.round(ovW * dpr);
+    ov.height = Math.round(ovH * dpr);
+    og.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ovCache = null;
+  }
+  function overviewWave() {
+    const c = S.cut;
+    if (ovCache && ovCache.samples === c.samples && ovCache.w === ovW) return ovCache.canvas;
+    const dpr = window.devicePixelRatio || 1;
+    const off = document.createElement('canvas');
+    off.width = Math.round(ovW * dpr); off.height = Math.round(ovH * dpr);
+    const o = off.getContext('2d');
+    o.setTransform(dpr, 0, 0, dpr, 0, 0);
+    o.fillStyle = css('--wave');
+    o.globalAlpha = 0.65;
+    const blocks = c.peaks.min.length, per = blocks / ovW, mid = ovH / 2, amp = ovH / 2 - 2;
+    for (let x = 0; x < ovW; x++) {
+      let lo = 1, hi = -1;
+      for (let p = Math.floor(x * per), e = Math.min(blocks, Math.ceil((x + 1) * per)); p < e; p++) {
+        if (c.peaks.min[p] < lo) lo = c.peaks.min[p];
+        if (c.peaks.max[p] > hi) hi = c.peaks.max[p];
+      }
+      if (hi >= lo) o.fillRect(x, mid - hi * amp, 1, Math.max(1, (hi - lo) * amp));
+    }
+    ovCache = { samples: c.samples, w: ovW, canvas: off };
+    return off;
+  }
+  function drawOverview() {
+    const c = S.cut;
+    if (!c.samples) return;
+    if (!ovW) resizeOverview();
+    if (!ovW) return;
+    const k = ovW / c.duration;
+    og.fillStyle = css('--wave-bg');
+    og.fillRect(0, 0, ovW, ovH);
+    c.segments.forEach((s, i) => {
+      og.fillStyle = i === c.selected ? css('--seg-sel') : css('--seg');
+      og.fillRect(s.start * k, 0, Math.max(1, (s.end - s.start) * k), ovH);
+    });
+    og.drawImage(overviewWave(), 0, 0, ovW, ovH);
+    // the part shown in the big waveform
+    const x = c.viewStart * k, w = Math.max(3, c.viewDur * k);
+    og.fillStyle = 'rgba(255,255,255,0.08)';
+    og.fillRect(x, 0, w, ovH);
+    og.strokeStyle = 'rgba(255,255,255,0.75)';
+    og.lineWidth = 1.5;
+    og.strokeRect(x + 0.75, 0.75, w - 1.5, ovH - 1.5);
+    og.fillStyle = css('--playhead');
+    og.fillRect(c.playhead * k - 0.75, 0, 1.5, ovH);
+  }
+  let ovDrag = null;
+  ov.addEventListener('pointerdown', (e) => {
+    const c = S.cut;
+    if (!c.samples) return;
+    capture(ov, e);
+    const t = ((e.clientX - ov.getBoundingClientRect().left) / ovW) * c.duration;
+    // grab the frame where it was touched; touching outside the frame centres it there
+    const inside = t >= c.viewStart && t <= c.viewStart + c.viewDur;
+    ovDrag = { offset: inside ? t - c.viewStart : c.viewDur / 2 };
+    setView(t - ovDrag.offset, c.viewDur);
+  });
+  ov.addEventListener('pointermove', (e) => {
+    if (!ovDrag) return;
+    const c = S.cut;
+    const t = ((e.clientX - ov.getBoundingClientRect().left) / ovW) * c.duration;
+    setView(t - ovDrag.offset, c.viewDur);
+  });
+  const endOv = () => (ovDrag = null);
+  ov.addEventListener('pointerup', endOv);
+  ov.addEventListener('pointercancel', endOv);
+
   // zoom & scroll
+  const MIN_VIEW = 0.5; // closest zoom: half a second across the screen
   function setZoom(frac, anchorT) {
     const c = S.cut;
-    const minDur = Math.min(2, c.duration);
+    const minDur = Math.min(MIN_VIEW, c.duration);
     const dur = c.duration * Math.pow(minDur / c.duration, frac);
     if (anchorT == null) anchorT = player.playing ? c.playhead : c.viewStart + c.viewDur / 2;
     const rel = (anchorT - c.viewStart) / c.viewDur;
@@ -1364,15 +1833,10 @@
   }
   function zoomFrac() {
     const c = S.cut;
-    const minDur = Math.min(2, c.duration);
+    const minDur = Math.min(MIN_VIEW, c.duration);
     return c.duration > minDur ? Math.log(c.viewDur / c.duration) / Math.log(minDur / c.duration) : 0;
   }
   $('zoom').addEventListener('input', (e) => { if (S.cut.samples) setZoom(e.target.value / 1000); });
-  $('wave-scroll').addEventListener('input', (e) => {
-    const c = S.cut;
-    c.viewStart = (e.target.value / 1000) * Math.max(0, c.duration - c.viewDur);
-    drawWave();
-  });
   canvas.addEventListener('wheel', (e) => {
     const c = S.cut;
     if (!c.samples) return;
@@ -1389,14 +1853,34 @@
     }
   }, { passive: false });
 
-  // pointer: tap = move playhead / select clip, drag on empty = new clip, drag edge = resize
+  /** Keep receiving a finger's/mouse's moves even outside the element (harmless if the browser refuses). */
+  function capture(el, e) { try { el.setPointerCapture(e.pointerId); } catch (err) { /* not supported for this pointer */ } }
+
+  // pointer: tap = move playhead / select clip, drag edge = resize,
+  // drag on empty space = new clip (mouse) or scroll (finger), two fingers = pinch to zoom
   let drag = null;
+  const touches = new Map(); // pointerId → x, for pinch
+  let pinch = null;
+  function startPinch() {
+    const c = S.cut;
+    const [a, b] = [...touches.values()];
+    if (drag && drag.mode === 'edge') { drag.seg.start = drag.orig.start; drag.seg.end = drag.orig.end; history.undo.pop(); renderHistory(); renderSegments(); }
+    drag = null;
+    const midX = (a + b) / 2;
+    pinch = { d0: Math.max(10, Math.abs(a - b)), dur0: c.viewDur, t0: xToT(midX) };
+  }
   canvas.addEventListener('pointerdown', (e) => {
     const c = S.cut;
     if (!c.samples) return;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const t = xToT(x);
+    capture(canvas, e);
+    if (e.pointerType === 'touch') {
+      touches.set(e.pointerId, x);
+      if (touches.size === 2) { startPinch(); return; }
+      if (touches.size > 2 || pinch) return;
+    }
     const tol = e.pointerType === 'touch' ? 14 : 7;
     let edge = null;
     const order = c.selected >= 0 ? [c.selected, ...c.segments.keys()] : [...c.segments.keys()];
@@ -1406,11 +1890,14 @@
       if (Math.abs(tToX(s.start) - x) < tol) { edge = { i, which: 'start' }; break; }
       if (Math.abs(tToX(s.end) - x) < tol) { edge = { i, which: 'end' }; break; }
     }
-    canvas.setPointerCapture(e.pointerId);
     if (edge) {
       c.selected = edge.i;
-      drag = { mode: 'edge', seg: c.segments[edge.i], which: edge.which, x0: x };
+      checkpoint(); // undo puts the edge back
+      const seg = c.segments[edge.i];
+      drag = { mode: 'edge', seg, which: edge.which, x0: x, orig: { start: seg.start, end: seg.end } };
       renderSegments();
+    } else if (e.pointerType === 'touch') {
+      drag = { mode: 'pan', x0: x, view0: c.viewStart };
     } else {
       drag = { mode: 'create', t0: t, t1: t, x0: x };
     }
@@ -1419,6 +1906,20 @@
     const c = S.cut;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
+    if (pinch && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, x);
+      if (touches.size < 2) return;
+      const [a, b] = [...touches.values()];
+      const dur = clamp(pinch.dur0 * (pinch.d0 / Math.max(10, Math.abs(a - b))), Math.min(MIN_VIEW, c.duration), c.duration);
+      // keep the moment between the two fingers under the fingers
+      setView(pinch.t0 - ((a + b) / 2 / cssW) * dur, dur);
+      return;
+    }
+    if (drag && drag.mode === 'pan') {
+      c.viewStart = clamp(drag.view0 - ((x - drag.x0) / cssW) * c.viewDur, 0, Math.max(0, c.duration - c.viewDur));
+      drawWave();
+      return;
+    }
     if (!drag) {
       // cursor hint
       let near = false;
@@ -1439,15 +1940,22 @@
   });
   function endDrag(e) {
     const c = S.cut;
+    if (e.pointerType === 'touch') {
+      touches.delete(e.pointerId);
+      if (pinch) { if (!touches.size) pinch = null; return; } // a pinch never ends in a tap
+    }
     if (!drag) return;
     const d = drag;
     drag = null;
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
-    const moved = Math.abs(x - d.x0) > 5;
+    const moved = Math.abs(x - d.x0) > (e.pointerType === 'touch' ? 8 : 5);
     if (d.mode === 'edge') {
-      d.seg.forced = false;
+      if (d.seg.start === d.orig.start && d.seg.end === d.orig.end) { history.undo.pop(); renderHistory(); } // nothing changed
+      else d.seg.forced = false;
       sortSegments(); syncAuto(); renderSegments(); save();
+    } else if (d.mode === 'pan' && moved) {
+      // just scrolled
     } else if (moved) {
       addSegment(d.t0, d.t1);
     } else {
@@ -1461,21 +1969,44 @@
     drawWave();
   }
   canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', () => { drag = null; drawWave(); });
+  canvas.addEventListener('pointercancel', (e) => {
+    touches.delete(e.pointerId);
+    if (!touches.size) pinch = null;
+    if (drag && drag.mode === 'edge') { drag.seg.start = drag.orig.start; drag.seg.end = drag.orig.end; renderSegments(); }
+    drag = null;
+    drawWave();
+  });
 
   // keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (!$('tab-cut').classList.contains('active') || (!S.cut.samples && !S.cut.batch)) return;
     const tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if ($('settings').open || $('airtable').open) return;
     const c = S.cut;
     const k = e.key;
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const key = k.toLowerCase();
+      if (key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((key === 'z' && e.shiftKey) || key === 'y') { e.preventDefault(); redo(); }
+      return;
+    }
+    if (e.altKey) return;
+    if (!c.batch) {
+      if (k === 'x' || k === 'X') return splitAtPlayhead();
+      if (k === 'j' || k === 'J') return joinWithNext();
+      if (k === 'z' || k === 'Z') return zoomToClip();
+      if (k === 'f' || k === 'F') return setView(0, c.duration);
+      if (k === '+' || k === '=') return zoomBy(0.5);
+      if (k === '-' || k === '_') return zoomBy(2);
+    }
+    if (k === 'l' || k === 'L') return toggleLoop();
+    if (k === 'N') return stepClip(-1); // Shift+N
     if (k === ' ') { e.preventDefault(); c.batch ? playSegment(c.selected) : togglePlay(); }
     else if (k === 's' || k === 'S' || k === '[') markStart();
     else if (k === 'e' || k === 'E' || k === ']') markEnd();
     else if (k === 'p' || k === 'P') playSegment(c.selected);
-    else if (k === 'n' || k === 'N') { if (c.selected < c.segments.length - 1) { selectSegment(c.selected + 1, true); playSegment(c.selected, true); } }
+    else if (k === 'n') stepClip(1);
     else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); deleteSegment(c.selected); }
     else if ((k === 'ArrowLeft' || k === 'ArrowRight') && c.samples && !c.batch) {
       e.preventDefault();
@@ -1696,6 +2227,7 @@
   });
 
   // ------------------------------------------------------------------ init
+  SAT.state = S; // for the automated tests and for debugging in the browser console (SAT.state.cut …)
   bindSettings();
   $('sentences').value = saved.sentencesText || '';
   Object.assign(S.naming, saved.naming || {});
@@ -1722,6 +2254,8 @@
   $('slice-on-open').addEventListener('change', save);
   parseSentences();
   renderSort();
+  renderHistory();
+  renderRecent();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

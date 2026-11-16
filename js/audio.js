@@ -379,6 +379,7 @@
       const p = profile || SAT.denoise.buildProfile(SAT.denoise.findQuietest(x, sr, 0.4), sr);
       x = SAT.denoise.reduce(x, p, opts.denoiseStrength, 1.5);
     }
+    if (opts.dereverb) x = SAT.denoise.dereverb(x, sr, opts.dereverbStrength);
     if (opts.trim) x = trimSilence(x, sr);
     let outSr = sr;
     if (opts.rate && opts.rate !== sr) { x = await resample(x, sr, opts.rate); outSr = opts.rate; }

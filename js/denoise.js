@@ -1,4 +1,4 @@
-/* Noise reduction by spectral gating.
+/* Noise reduction by spectral gating, and echo (room sound) reduction — see dereverb() at the bottom.
    1. Learn the noise "fingerprint" (per-frequency level) from a part with no speech.
    2. In every short slice of the audio, turn down frequencies that are not clearly
       louder than that fingerprint. */
@@ -167,5 +167,77 @@
     return samples.subarray(best * frame, (best + want) * frame);
   }
 
-  SAT.denoise = { buildProfile, reduce, findQuietest, fft };
+  /**
+   * Echo (room sound) reduction: suppress late reverberation.
+   *
+   * In a room, every sound keeps ringing for a while and dies away at a steady rate (the "reverb time",
+   * how long it takes to fade by 60 dB). So the echo we hear now is roughly what was heard ~50 ms ago,
+   * turned down by how much the room has faded since then. For each slice and frequency we estimate that
+   * echo part and remove it (spectral subtraction), never cutting more than `floor` so voices stay natural.
+   * Method after Lebart, Boucher & Denbigh (2001), "A new method based on spectral subtraction for speech
+   * dereverberation".
+   *
+   * strength: 'gentle' | 'medium' | 'strong' — assumed reverb time (T60), how much more than the estimate
+   * to remove (over-subtraction) and the deepest cut allowed (floor).
+   */
+  const ECHO = {
+    gentle: { T60: 0.4, over: 1.0, floor: 0.25 },  // deepest cut −12 dB
+    medium: { T60: 0.6, over: 1.5, floor: 0.15 },  // −16.5 dB
+    strong: { T60: 0.9, over: 2.0, floor: 0.1 },   // −20 dB
+  };
+  function dereverb(samples, sr, strength) {
+    const cfg = ECHO[strength] || ECHO.medium;
+    const T60 = cfg.T60;
+    const N = frameSizeFor(sr);
+    const hop = N / 4;
+    const bins = N / 2 + 1;
+    const { win } = getTables(N);
+    const D = Math.max(1, Math.round((0.05 * sr) / hop));      // late echo starts ~50 ms after the sound
+    const decayPerSec = (3 * Math.log(10)) / T60;               // fading rate of the room (power falls 60 dB in T60)
+    const decay = Math.exp(-2 * decayPerSec * (D * hop) / sr);  // how much it has faded after D slices
+    const floor = cfg.floor;                                    // never turn anything down further than this
+
+    const total = samples.length + 2 * N;
+    const x = new Float32Array(total);
+    x.set(samples, N);
+    const out = new Float32Array(total);
+    const wsum = new Float32Array(total);
+    const re = new Float32Array(N);
+    const im = new Float32Array(N);
+    const history = Array.from({ length: D }, () => new Float32Array(bins)); // smoothed power, last D slices
+    const smooth = new Float32Array(bins);
+    const prevGain = new Float32Array(bins).fill(1);
+    let frame = 0;
+
+    for (let pos = 0; pos + N <= total; pos += hop, frame++) {
+      for (let i = 0; i < N; i++) { re[i] = x[pos + i] * win[i]; im[i] = 0; }
+      fft(re, im, false);
+      const past = history[frame % D]; // power from D slices ago
+      for (let k = 0; k < bins; k++) {
+        const p = re[k] * re[k] + im[k] * im[k];
+        const echo = cfg.over * decay * past[k];
+        let gain = Math.sqrt(Math.max(floor * floor, 1 - echo / (p + 1e-12)));
+        // open quickly (new sounds), close more slowly (avoids "watery" artefacts)
+        if (gain < prevGain[k]) gain = 0.6 * prevGain[k] + 0.4 * gain;
+        prevGain[k] = gain;
+        smooth[k] = 0.5 * smooth[k] + 0.5 * p;
+        re[k] *= gain; im[k] *= gain;
+        if (k > 0 && k < N / 2) { re[N - k] *= gain; im[N - k] *= gain; }
+      }
+      past.set(smooth); // becomes "D slices ago" for the slice D steps from now
+      fft(re, im, true);
+      for (let i = 0; i < N; i++) {
+        out[pos + i] += re[i] * win[i];
+        wsum[pos + i] += win[i] * win[i];
+      }
+    }
+    const result = new Float32Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      const w = wsum[i + N];
+      result[i] = w > 1e-6 ? out[i + N] / w : 0;
+    }
+    return result;
+  }
+
+  SAT.denoise = { buildProfile, reduce, findQuietest, fft, dereverb, ECHO };
 })();

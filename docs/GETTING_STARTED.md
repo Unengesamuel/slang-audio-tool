@@ -91,10 +91,47 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 ### Fixing clips
 
 - **Select** a clip in the list to see its editor.
-- **− / +** move the start or end by 0.05 seconds. **Set to playhead** moves it to where you last clicked in the waveform.
+- **− / +** move the start or end by 0.05 seconds. **Set to playhead** moves it to where you last tapped in the waveform.
+- **Hear start / Hear end** play just around the cut (a moment before and after it), so you can check it quickly.
 - On the waveform you can **drag a clip's yellow edge** to move it.
 - **Delete** a clip that shouldn't be there. The names (or IDs) of the clips after it shift up by one, so they stay in order.
 - If you type a name yourself, that clip keeps your name even if the sentence list changes.
+
+### The editing toolbar
+
+Under the waveform there is a strip showing the **whole recording**: the clips are marked on it, and a white frame
+shows the part you are looking at. Tap or drag on the strip to jump around a long recording.
+
+| Button | What it does |
+|---|---|
+| **Undo / Redo** | Take back the last change (delete, split, join, moved edge, auto-slice, renamed clip…), or redo it. Up to 200 steps. |
+| **Split** | Cuts the clip under the playhead in two at the playhead. Tap the waveform where the cut should go, then press Split. |
+| **Join next** | Joins the selected clip with the clip after it (for a sentence that was cut in half). |
+| **Previous / Next** | Selects and plays the previous or next clip. Good for listening through all clips quickly. |
+| **− / +** | Zoom out / in. |
+| **Clip** | Zooms to the selected clip. |
+| **All** | Shows the whole recording. |
+| **1×** | Playback speed (0.5× to 1.5×). Slower helps to find the exact end of a word. |
+| **Loop** | Repeats the clip until you press stop. |
+
+**On a phone:** drag the waveform with one finger to scroll, **pinch** with two fingers to zoom, and drag a yellow
+edge to adjust a clip. **On a laptop:** drag across the waveform to make a new clip, and use the scroll wheel to zoom.
+
+### Saving your work and continuing later
+
+You don't need to do anything: **everything is saved on your device automatically** as you work. That includes the
+recording itself, all clips, their names, the zoom and where you were. The editor shows *Saved on this device* next to the time.
+
+- Close the website whenever you like. Next time, the start screen shows **Continue where you left off**. Press
+  **Continue** and you are back where you stopped, without choosing the file again.
+- Opening the same file again also continues the saved work.
+- Folders of clips are saved too.
+- Press the bin icon in the list to delete saved work you no longer need. Your original file is not affected.
+  Recordings take up space on the device (the list shows how much).
+- Saved work is kept in **this browser on this device**. It does not move to your laptop if you started on your phone.
+  To move work, export the clips.
+- If the browser cannot keep a copy (for example, the phone is full), the editor says *Not saved on this device*.
+  Clip positions are still remembered, and they come back when you open the same file again.
 
 ### Naming a folder of clips that are already cut
 
@@ -182,12 +219,15 @@ Airtable accepts about 4–5 uploads per second, so 100 clips take roughly half 
    - **Rename in order**: names the files with the ID sequence (or sentence list) chosen on the Cut & name page.
 4. Click **Convert & export**. You get a ZIP with one folder per language, everything converted to WAV.
 
-### Cleaning up noise
+### Cleaning up noise and echo
 
 Open settings → **Clean-up**:
-- Switch on **Reduce background noise**. Start with strength **12–18 dB**.
-- Switch on **Preview with clean-up when playing clips**, then play a clip to hear the result before exporting.
-- If the voice starts to sound hollow or "underwater", lower the strength.
+- **Reduce background noise:** for hiss, fans and traffic. Start with strength **12–18 dB**.
+- **Reduce echo (room sound):** for recordings made in an empty or hard room that sound "boomy" or far away.
+  Choose **Gentle** (small room), **Medium**, or **Strong** (large or empty room).
+- Then select a clip and switch it between **Original** and **Cleaned** to compare. The clip plays again each time you switch.
+- If the voice starts to sound hollow, "underwater" or robotic, lower the strength. Use the lowest setting that sounds clean.
+- Clean-up is applied to every exported clip (and to clips sent to Airtable). Your original recording is never changed.
 - For a long recording with a steady hum or hiss, you can give the app a better noise sample: mark a short stretch with
   **no talking**, select it, open **Noise sample** → **Use selected clip as noise sample**, then delete that clip.
 
@@ -197,8 +237,9 @@ Open settings → **Clean-up**:
 
 **Is my audio uploaded anywhere?** No. Everything happens inside your browser on your device. Even when you use the online link, only the app itself is downloaded. Your recordings never leave your device.
 
-**Will I lose my work if I close the page?** Your sentences, settings and clip positions are saved in the browser.
-When you open **the same file** again, your clips come back. Exported ZIPs are normal files in your Downloads folder.
+**Will I lose my work if I close the page?** No. The recording and all the work on it are saved on the device as you
+work. Press **Continue** on the start screen next time (see *Saving your work and continuing later*). If you clear the
+browser's data (history, cookies and site data), the saved work is deleted too, so export clips you want to keep.
 
 **My phone struggles with a very long recording.** Phones have less memory. Use a lower sample rate (16 kHz uses the least memory), or ask the team to send recordings in parts of about 30 minutes.
 

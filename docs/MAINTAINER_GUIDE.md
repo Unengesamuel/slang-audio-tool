@@ -28,6 +28,7 @@ css/style.css           All styling. Colours are variables at the top (:root); d
 js/app.js               User interface: state, event handlers, waveform drawing, export logic.
 js/audio.js             Audio maths: decode → mono, resample, WAV writer, silence detection, clean-up chain.
 js/denoise.js           Noise reduction (FFT + spectral gating).
+js/store.js             Saved projects (IndexedDB): keeps recordings + work so people can continue later.
 js/airtable.js          Talks to Airtable: read rows, upload WAVs into an attachment column.
 js/zip.js               Writes ZIP files (no compression). About 90 lines.
 js/csv.js               Reads CSV/TSV (Airtable exports), writes metadata.csv.
@@ -38,7 +39,7 @@ tests/smoke.test.js     End-to-end test in a headless browser.
 docs/                   This guide and the user guide.
 ```
 
-Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → app`.
+Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → app`.
 Each file adds itself to one global object, `window.SAT` (e.g. `SAT.audio`, `SAT.denoise`), so the others can use it.
 
 ## 3. How it works
@@ -171,9 +172,55 @@ speech level (90th percentile).
 
 ### 3.4 What is saved, and where
 
-Everything is saved in the browser's `localStorage` under the key `slang-audio-tool:v1` (see `save()` in `app.js`):
-settings, the sentence text, language list, keyword rules, auto-split values, and clip positions for the 20 most
-recently opened recordings (identified by *file name + size*). **No audio is saved.**
+**Settings and small things** go in the browser's `localStorage` under the key `slang-audio-tool:v1` (see `save()` in
+`app.js`): settings, the sentence text, language list, keyword rules, auto-slice values and the Airtable connection.
+Older versions also kept clip positions here for the 20 most recent files (`saved.files`). That is still read as a fallback.
+
+**Projects** (a recording or folder plus the work on it) go in **IndexedDB**, the browser's database, via `js/store.js`:
+
+- Database `slang-audio`, store `projects` (`{ id, kind, name, created, updated, bytes, fileCount, clipCount, duration, state }`)
+  and store `files` (`{ key: id:n, projectId, n, name, path, blob }`). The audio is stored **once**, as the original file,
+  when it is first opened (`startProject()`). After that only `state` is rewritten.
+- `state` = `projectState()` in `app.js`: the clips (`serializeSeg`), selected clip, playhead, view, noise sample and
+  *Expected clips*. Folder clips refer to their file by `fileIndex`.
+- Saving: every `save()` also calls `saveProject()` (after the 0.3 s pause, or at once with `save(true)`, on `pagehide`,
+  and when the page is hidden). Writes are queued (`projectWrite`) so they happen in order. The editor shows
+  *Saving… / Saved on this device / Not saved…* (`setSaveStatus`), and switches to *Saving…* as soon as anything changes.
+- Opening: `loadCutFile(file, project)` / `loadCutBatch(files, name, project)`. Without a `project`, `findProject()` looks
+  for one with the same kind, name and size, so opening the same file again continues it.
+- The start screen list is `renderRecent()`. *Continue* → `resumeProject(id)`; the bin → `SAT.store.deleteProject(id)`.
+- `navigator.storage.persist()` is requested so the browser is less likely to clear projects when space runs low.
+- The *Sort & convert* page is **not** saved as a project.
+
+### 3.5 Editing tools (`app.js`, "cut: editing tools" and "cut: waveform canvas")
+
+- **Undo/redo:** `checkpoint()` stores a copy of the clips before every change (add, delete, edge move, split, join,
+  auto-slice, clear, typing a name/language: one step per visit to the box). `undo()`/`redo()` swap copies. The limit is
+  200 steps. History is not saved, and starts fresh when a recording is opened. **New code that changes clips must call `checkpoint()` first.**
+- **Split / Join:** `splitAtPlayhead()` and `joinWithNext()`.
+- **View:** `setView(start, dur)` is the one place that sets the visible range (clamped; closest zoom `MIN_VIEW` = 0.5 s).
+  `zoomBy`, `zoomToClip` and the overview strip use it.
+- **Overview strip** (`#overview`): `drawOverview()` draws the clips, a cached whole-recording waveform
+  (`overviewWave()`, redrawn only when the recording or width changes), the visible frame and the playhead.
+- **Pointer handling on the waveform:**
+  - **Mouse:** drag on empty space = new clip; drag near an edge = move the edge; click = playhead/select.
+  - **Touch:** one finger = scroll; two fingers = pinch zoom (`startPinch`, the point between the fingers stays put);
+    near an edge = move the edge; tap = playhead/select. A pinch cancels an edge drag and undoes it.
+- **Player:** `player.rate` (speed, via `playbackRate`) and `opts.loop` (loops the clip range). `player.position()`
+  accounts for both.
+
+### 3.6 Echo reduction (`SAT.denoise.dereverb`)
+
+Late-reverberation suppression by spectral subtraction (Lebart, Boucher & Denbigh, 2001). In each ~64 ms slice and
+frequency, the echo is estimated as the (smoothed) power from ~50 ms earlier, faded by the room's decay for that time.
+That estimate (times an over-subtraction factor) is removed, never cutting deeper than a floor. The gain opens fast and
+closes slowly to avoid "watery" artefacts. Settings in `ECHO`:
+- *Gentle*: reverb time 0.4 s, over-subtraction ×1, floor −12 dB;
+- *Medium*: 0.6 s, ×1.5, −16.5 dB;
+- *Strong*: 0.9 s, ×2, −20 dB.
+
+It runs after noise reduction in `SAT.audio.process()`. Measured on a synthetic room (0.6 s reverb), the echo tail
+compared with the words dropped by about 3 / 6 / 9 dB (gentle / medium / strong). `tests/editor.test.js` checks Strong gives ≥ 6 dB.
 
 If you change the shape of the saved data in a way that is not backwards-compatible, rename the key (e.g. `:v2`).
 
@@ -205,6 +252,10 @@ npx playwright install chromium      # once
 npm test
 ```
 
+`npm test` runs `tests/smoke.test.js` (main workflows, Airtable) and `tests/editor.test.js` (saving and continuing,
+undo/redo, split/join, zoom, overview, pinch and one-finger scroll, speed/loop, Original/Cleaned, echo reduction).
+Shared helpers are in `tests/helpers.js`. `SAT.state` exposes the app state to tests (and to the browser console).
+
 For the slicer, `npm run test:slicer` also measures accuracy on simulated speech (see 3.3).
 
 The test creates its own audio, opens the app in a headless browser and checks that:
@@ -220,6 +271,9 @@ add a check to `tests/smoke.test.js`.
 - [ ] Sort & convert with a handful of files. The folders should be correct.
 - [ ] Open a real folder of clips with ID sequence. The order matches the file names and the export names are right.
 - [ ] Send 2–3 clips to a test Airtable table. They land in the right rows and play in Airtable.
+- [ ] On a real phone: pinch-zoom and scroll the waveform, drag an edge, Split / Join / Undo.
+- [ ] Close the browser completely, reopen the site: **Continue** brings the work back.
+- [ ] Echo reduction on a real roomy recording: compare Original/Cleaned; the voice should not sound robotic at Medium.
 - [ ] Open the app on an Android phone **and** an iPhone: the layout fits and playback works.
 - [ ] Switch the computer to dark mode and check that everything is readable.
 
