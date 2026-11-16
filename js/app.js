@@ -895,6 +895,52 @@
     drawWave();
   }
 
+  // ---- quality checks (js/quality.js): measured once per clip, again only when its start/end change
+  function clipMetrics(seg) {
+    const key = seg.buffer ? 'file' + seg.fileIndex : seg.start.toFixed(3) + '|' + seg.end.toFixed(3);
+    if (seg._qKey !== key || !seg._m) {
+      const a = clipAudio(seg);
+      seg._m = SAT.quality.measure(a.samples, a.sr);
+      seg._qKey = key;
+    }
+    return seg._m;
+  }
+  function qualityOf(seg, typical) {
+    if (!S.cut.samples && !seg.buffer) return { level: 'ok', issues: [] };
+    return SAT.quality.judge(clipMetrics(seg), { typical });
+  }
+  const typicalLength = (segs) => SAT.quality.median(segs.map((s) => s.end - s.start));
+  const qualityTag = (q) => q.level === 'ok' ? '' :
+    `<span class="qtag ${q.level}" title="${esc(q.issues.map((i) => i.label).join(', '))}">${esc(q.issues[0].label)}${q.issues.length > 1 ? ' +' + (q.issues.length - 1) : ''}</span>`;
+  const needsAttention = (i) => S.cut.segments[i] && S.cut.segments[i]._q && S.cut.segments[i]._q.level !== 'ok';
+
+  function renderQuality() {
+    const segs = S.cut.segments;
+    const counts = { ok: 0, warning: 0, problem: 0 };
+    segs.forEach((s) => counts[s._q ? s._q.level : 'ok']++);
+    $('quality-bar').hidden = !segs.length;
+    $('quality-summary').innerHTML =
+      `<span class="q ok">${counts.ok} good</span>` +
+      (counts.warning ? `<span class="q warning">${counts.warning} to check</span>` : '') +
+      (counts.problem ? `<span class="q problem">${counts.problem} problem${counts.problem === 1 ? '' : 's'}</span>` : '');
+    $('seg-list').classList.toggle('only-attention', $('quality-filter').checked);
+    // the selected clip: what was found, and what to do about it
+    const seg = segs[S.cut.selected];
+    const box = $('seg-quality');
+    box.hidden = !seg || !seg._q;
+    if (!seg || !seg._q) return;
+    const m = seg._m;
+    const measures = m ? `<div class="measures">Voice ${Math.round(m.speechDb)} dB · background ${Math.round(m.noiseDb)} dB · voice is ${Math.round(m.snrDb)} dB above the background · loudest ${m.peakDb > -0.5 ? '0' : Math.round(m.peakDb)} dB</div>` : '';
+    box.className = 'quality-box' + (seg._q.level === 'ok' ? ' ok' : '');
+    box.innerHTML = seg._q.level === 'ok'
+      ? `<span title="${m ? `Voice ${Math.round(m.speechDb)} dB, background ${Math.round(m.noiseDb)} dB, loudest ${Math.round(m.peakDb)} dB` : ''}">✓ Quality looks good${m ? ` · voice ${Math.round(m.snrDb)} dB above the background` : ''}</span>`
+      : `<ul>${seg._q.issues.map((i) => `<li class="${i.level}"><b>${esc(i.label)}</b>${esc(i.advice)}</li>`).join('')}</ul>${measures}`;
+  }
+  $('quality-filter').addEventListener('change', () => {
+    renderQuality();
+    if ($('quality-filter').checked && !S.cut.segments.some((s, i) => needsAttention(i))) toast('All clips look good — nothing needs attention.');
+  });
+
   function renderSegments() {
     const c = S.cut;
     const list = $('seg-list');
@@ -904,12 +950,15 @@
     $('seg-count').textContent = n ? `${n} clip${n === 1 ? '' : 's'}${showSentences ? ' / ' + ns + ' sentences' : ''}` : '';
     renderNaming(); // keep the "… ANI_6063" preview and hints in step with the clips
     $('seg-empty').hidden = n > 0;
+    const typical = typicalLength(c.segments);
+    c.segments.forEach((s) => (s._q = qualityOf(s, typical)));
     list.innerHTML = c.segments
       .map((s, i) => {
-        return `<li class="${i === c.selected ? 'sel' : ''}" data-i="${i}">
+        return `<li class="${i === c.selected ? 'sel' : ''} q-${s._q.level}" data-i="${i}">
           <button class="play-sm" data-play-seg="${i}" aria-label="Play clip ${i + 1}">${icon('play')}</button>
           <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
           ${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}
+          ${qualityTag(s._q)}
           ${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}
           ${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}
           <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
@@ -930,6 +979,7 @@
       $('seg-source').hidden = !seg.source;
       $('seg-source').textContent = seg.source ? 'Original file: ' + seg.source : '';
     }
+    renderQuality();
     updatePlayButtons();
   }
 
@@ -1125,7 +1175,14 @@
   function stepClip(dir) {
     const c = S.cut;
     if (!c.segments.length) return;
-    const i = clamp((c.selected < 0 ? (dir > 0 ? -1 : c.segments.length) : c.selected) + dir, 0, c.segments.length - 1);
+    let i = clamp((c.selected < 0 ? (dir > 0 ? -1 : c.segments.length) : c.selected) + dir, 0, c.segments.length - 1);
+    if ($('quality-filter').checked) {
+      // with "only clips that need attention", jump straight to the next one of those
+      let k = i;
+      while (k >= 0 && k < c.segments.length && !needsAttention(k)) k += dir;
+      if (k < 0 || k >= c.segments.length) return toast(dir > 0 ? 'No more clips that need attention after this one.' : 'No clips that need attention before this one.');
+      i = k;
+    }
     selectSegment(i, true);
     playSegment(i, true);
   }
@@ -1381,8 +1438,10 @@
     if (!c.segments.length) return toast('No clips yet.');
     const missing = c.segments.filter((s) => !s.name).length;
     if (missing && !confirm(`${missing} clip(s) have no name and will be called "clip_N". Continue?`)) return;
+    const problems = c.segments.filter((s) => s._q && s._q.level === 'problem').length;
+    if (problems && !confirm(`${problems} clip${problems === 1 ? ' has' : 's have'} quality problems (for example distorted, silent or very noisy).\n\nExport anyway? Press Cancel to review them first — switch on “Only clips that need attention” in the Clips panel.`)) return;
     const files = [];
-    const meta = [['file', 'text', 'language', 'duration_sec', 'start_sec', 'end_sec', 'source']];
+    const meta = [['file', 'text', 'language', 'duration_sec', 'start_sec', 'end_sec', 'source', 'quality', 'quality_issues', 'voice_db', 'voice_above_background_db']];
     const used = new Set();
     try {
       busy('Preparing…', 0);
@@ -1401,7 +1460,9 @@
         const dur = (wav.length - 44) / (S.settings.bits / 8) / S.settings.rate;
         // In ID / file-name mode the "text" column holds the sentence (if pasted); otherwise the name is the sentence.
         const text = S.naming.mode !== 'sentences' ? (S.sentences[i] ? S.sentences[i].text : '') : s.name;
-        meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), s.source || c.file.name]);
+        const q = s._q || { level: '', issues: [] }, m = s._m;
+        meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), s.source || c.file.name,
+          q.level, q.issues.map((x) => x.label).join('; '), m ? m.speechDb.toFixed(1) : '', m ? m.snrDb.toFixed(1) : '']);
       }
       files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
       busy('Building ZIP…', 1);
@@ -2054,6 +2115,7 @@
           name: f.name.replace(/\.[^.]+$/, ''),
           lang: '',
           buffer,
+          metrics: SAT.quality.measure(buffer.getChannelData(0), buffer.sampleRate), // for the quality labels
           selected: false,
         });
       } catch (err) {
@@ -2088,6 +2150,8 @@
     const langs = languages();
     renderSortCount();
     $('sort-empty').hidden = items.length > 0;
+    const typical = SAT.quality.median(items.map((it) => it.buffer.duration));
+    items.forEach((it) => (it.q = SAT.quality.judge(it.metrics, { typical })));
     $('sort-list').innerHTML = items
       .map((it) => `<li data-id="${it.id}" class="${it.lang ? '' : 'untagged'}">
         <div class="file-row">
@@ -2099,6 +2163,7 @@
         </div>
         <div class="file-sub">
           ${langs.map((l) => `<button class="chip ${it.lang === l ? 'on' : ''}" data-lang="${esc(l)}">${esc(l)}</button>`).join('')}
+          ${qualityTag(it.q)}
           <span class="orig" title="${esc(it.path)}">${esc(it.path)}</span>
         </div>
       </li>`)
@@ -2217,7 +2282,9 @@
     const untagged = items.filter((x) => !x.lang).length;
     if (untagged && S.settings.folders && !confirm(`${untagged} file(s) have no language and will go in "unsorted". Continue?`)) return;
     const files = [];
-    const meta = [['file', 'text', 'language', 'duration_sec', 'original_file']];
+    const problems = items.filter((x) => x.q && x.q.level === 'problem').length;
+    if (problems && !confirm(`${problems} file${problems === 1 ? ' has' : 's have'} quality problems (red labels, e.g. distorted or silent). Export anyway?`)) return;
+    const meta = [['file', 'text', 'language', 'duration_sec', 'original_file', 'quality', 'quality_issues', 'voice_db', 'voice_above_background_db']];
     const used = new Set();
     try {
       for (let i = 0; i < items.length; i++) {
@@ -2229,7 +2296,8 @@
         const folder = S.settings.folders ? safeName(it.lang) || 'unsorted' : '';
         const path = uniquePath(used, folder, base);
         files.push({ path, data: wav });
-        meta.push([path, it.name, it.lang, ((wav.length - 44) / (S.settings.bits / 8) / S.settings.rate).toFixed(3), it.path]);
+        meta.push([path, it.name, it.lang, ((wav.length - 44) / (S.settings.bits / 8) / S.settings.rate).toFixed(3), it.path,
+          it.q ? it.q.level : '', it.q ? it.q.issues.map((x) => x.label).join('; ') : '', it.metrics.speechDb.toFixed(1), it.metrics.snrDb.toFixed(1)]);
       }
       files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
       busy('Building ZIP…', 1);

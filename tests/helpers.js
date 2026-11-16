@@ -18,8 +18,11 @@ async function serveApp() {
   return { server, url: `http://localhost:${server.address().port}/` };
 }
 
-/** Write a 16-bit mono WAV: quiet hiss, plus a 300 Hz tone wherever isSpeech(t) is true. */
-function writeWav(file, seconds, sr, isSpeech) {
+/** Write a 16-bit mono WAV: quiet hiss, plus a 300 Hz tone wherever isSpeech(t) is true.
+    opts.amp = tone loudness (0.5; above 1 it is clipped like an overloaded recorder), opts.noise = hiss loudness (0.01). */
+function writeWav(file, seconds, sr, isSpeech, opts) {
+  const amp = opts && opts.amp != null ? opts.amp : 0.5;
+  const noise = opts && opts.noise != null ? opts.noise : 0.01;
   const n = Math.round(seconds * sr);
   const buf = Buffer.alloc(44 + n * 2);
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8);
@@ -28,8 +31,8 @@ function writeWav(file, seconds, sr, isSpeech) {
   buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
   for (let i = 0; i < n; i++) {
     const t = i / sr;
-    let v = (Math.random() * 2 - 1) * 0.01;
-    if (isSpeech(t)) v += 0.5 * Math.sin(2 * Math.PI * 300 * t);
+    let v = (Math.random() * 2 - 1) * noise;
+    if (isSpeech(t)) v += amp * Math.sin(2 * Math.PI * 300 * t);
     buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), 44 + i * 2);
   }
   fs.writeFileSync(file, buf);

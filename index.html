@@ -306,6 +306,11 @@
             </div>
           </header>
 
+          <div id="quality-bar" class="quality-bar" hidden>
+            <span id="quality-summary" class="quality-summary"></span>
+            <label class="switch sm"><input id="quality-filter" type="checkbox"><span></span> Only clips that need attention</label>
+          </div>
+
           <div id="seg-panel" class="subpanel clip-editor" hidden>
             <div class="clip-editor-head">
               <strong id="seg-title">Clip</strong>
@@ -324,6 +329,7 @@
               <label>Language<input id="seg-lang" type="text" list="lang-list" spellcheck="false"></label>
             </div>
             <p id="seg-source" class="hint seg-source" hidden></p>
+            <div id="seg-quality" class="quality-box" hidden></div>
             <div class="edges" id="seg-edges">
               <div class="edge">
                 <span class="edge-label">Start</span>
@@ -480,6 +486,9 @@ tiv: tv, tiv</textarea>
 
         <h3>4 · Reducing background noise and echo</h3>
         <p>Turn on <b>Reduce background noise</b> and/or <b>Reduce echo</b> in output settings, then switch a clip between <b>Original</b> and <b>Cleaned</b> to compare. For background noise, start between 12 and 18 dB; for echo, start with Medium. Too much clean-up can make voices sound hollow or robotic.</p>
+
+        <h3>Quality checks</h3>
+        <p>Every clip is checked automatically. A red label (<b>Distorted</b>, <b>No speech</b>, <b>Very noisy</b>…) means it is probably not usable as it is; amber (<b>Quiet</b>, <b>Cut off at end</b>, <b>Long</b>…) means it is worth a listen. Select a clip to see what was found and what to do. Switch on <b>Only clips that need attention</b> and use <b>Next</b> to go through just those. <code>metadata.csv</code> includes the results.</p>
 
         <h3 id="shortcuts">Keyboard shortcuts</h3>
         <table class="shortcuts">
@@ -665,6 +674,7 @@ tiv: tv, tiv</textarea>
   <script src="js/audio.js"></script>
   <script src="js/airtable.js"></script>
   <script src="js/store.js"></script>
+  <script src="js/quality.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

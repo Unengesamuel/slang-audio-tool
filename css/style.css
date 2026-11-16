@@ -298,6 +298,34 @@ label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight:
 .tag.check { color: #8a5a00; background: #fdf0d5; }
 @media (prefers-color-scheme: dark) { .tag.check { color: #f0c46a; background: #3a2e14; } }
 
+/* ---------- Quality checks ---------- */
+:root { --warn: #9a6200; --warn-soft: #fdf0d5; --ok: #1d7a55; }
+@media (prefers-color-scheme: dark) { :root { --warn: #f0c46a; --warn-soft: #3a2e14; --ok: #5cc596; } }
+.quality-bar { display: flex; align-items: center; justify-content: space-between; gap: .4rem .8rem; flex-wrap: wrap;
+  padding: .45rem .65rem; margin: 0 0 .6rem; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); font-size: .84rem; }
+.quality-summary { display: flex; gap: .7rem; flex-wrap: wrap; }
+.quality-summary .q { display: inline-flex; align-items: center; gap: .3rem; font-weight: 550; }
+.quality-summary .q::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
+.quality-summary .q.ok::before { background: var(--ok); }
+.quality-summary .q.warning::before { background: var(--warn); }
+.quality-summary .q.problem::before { background: var(--danger); }
+.switch.sm { font-size: .84rem; padding: 0; gap: .5rem; }
+.switch.sm span { width: 30px; height: 17px; }
+.switch.sm span::after { width: 13px; height: 13px; }
+.switch.sm input:checked + span::after { transform: translateX(13px); }
+.qtag { font-size: .72rem; font-weight: 600; border-radius: 999px; padding: .08rem .5rem; white-space: nowrap; min-width: 0; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.qtag.warning { color: var(--warn); background: var(--warn-soft); }
+.qtag.problem { color: var(--danger); background: var(--danger-soft); }
+.list.only-attention li.q-ok:not(.sel) { display: none; }
+.list li.q-problem::before { color: var(--danger); font-weight: 700; }
+.quality-box { margin-top: .6rem; border-radius: var(--radius-sm); padding: .55rem .7rem; font-size: .84rem; border: 1px solid var(--line); background: var(--surface); }
+.quality-box.ok { color: var(--ok); padding: .3rem .6rem; font-size: .8rem; }
+.quality-box ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+.quality-box li b { display: block; }
+.quality-box li.problem b { color: var(--danger); }
+.quality-box li.warning b { color: var(--warn); }
+.quality-box .measures { margin-top: .45rem; color: var(--text-2); font-size: .78rem; }
+
 /* ---------- Clip editor ---------- */
 .clip-editor { margin-top: 0; }
 .clip-editor-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .6rem; }
@@ -334,7 +362,7 @@ label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight:
 .play-sm .i { width: 12px; height: 12px; }
 .play-sm:hover { border-color: var(--accent); color: var(--accent); }
 .play-sm.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-.seg-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
+.seg-name { flex: 1 1 6rem; min-width: 4.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; } /* the name always stays readable */
 .seg-name.unnamed { color: var(--text-2); font-style: italic; }
 .tag { font-size: .74rem; font-weight: 550; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: .08rem .55rem; }
 .dur { font: .78rem ui-monospace, Menlo, monospace; color: var(--text-2); min-width: 3rem; text-align: right; }
@@ -444,10 +472,13 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
     position: sticky; top: calc(var(--appbar-h, 64px) + 1rem);
     max-height: calc(100vh - var(--appbar-h, 64px) - 2rem);
     display: flex; flex-direction: column; margin-bottom: 1.25rem;
+    overflow-y: auto; overscroll-behavior: contain; /* if the clip editor is tall, the sidebar scrolls… */
   }
+  .clips-panel .clips-foot { position: sticky; bottom: -1.1rem; background: var(--surface); padding-bottom: 1.1rem; margin-bottom: -1.1rem; z-index: 1; } /* …but Export stays in reach */
   /* with the start screen showing, the sidebar starts under it */
   #tab-cut.start-screen .cut-columns > .clips-panel { grid-row: auto; position: static; max-height: none; }
-  .clips-panel .list { flex: 1 1 auto; max-height: none; min-height: 120px; }
+  .clips-panel .list { flex: 1 1 auto; max-height: none; min-height: 150px; } /* the list scrolls inside; the sidebar only scrolls if even that does not fit */
+  .clips-panel .quality-box { font-size: .8rem; }
   .clips-panel .clip-editor { flex: none; }
   .clips-panel .panel-foot { flex: none; margin-top: .75rem; padding-top: .75rem; }
   .clips-panel .clips-foot .btn { flex: 1; padding: .55rem .6rem; font-size: .9rem; }
@@ -455,6 +486,7 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   .clips-panel .panel-head .sub { display: none; }
   .clips-panel .clip-editor { padding: .7rem .75rem; margin-bottom: .6rem; }
   .clips-panel .edge-links { gap: .15rem .6rem; }
+  .clips-panel .list .src { display: none; } /* the original file name is shown in the clip editor instead */
   .clips-panel .edges { grid-template-columns: 1fr 1fr; }
   #wave { height: clamp(180px, 30vh, 320px); }
 }

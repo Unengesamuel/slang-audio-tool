@@ -97,6 +97,30 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 - **Delete** a clip that shouldn't be there. The names (or IDs) of the clips after it shift up by one, so they stay in order.
 - If you type a name yourself, that clip keeps your name even if the sentence list changes.
 
+### Quality checks
+
+Every clip is checked automatically as soon as it exists, and again whenever you change its start or end.
+Clips with something wrong get a coloured label in the list:
+
+| Label | Means | What to do |
+|---|---|---|
+| **Distorted** (red) | The recording was too loud and the sound is flattened. | Cannot be repaired: record it again, a little further from the microphone. |
+| **No speech** (red) | Mostly silence or background. | Delete it, or move its edges onto the sentence. |
+| **Very noisy** / **Noisy** | The voice is not clearly louder than the background. | Try *Reduce background noise*, or record somewhere quieter. |
+| **Very quiet** / **Quiet** | The voice is far below a normal level. | It is turned up on export, but the background too: closer to the microphone is better. |
+| **Cut off at start / end** (amber) | Sound is still loud at the very edge, so a word may be cut. | Use *Hear start* / *Hear end* and move the edge a little. |
+| **Very short** / **Short** / **Long** | Much shorter or longer than the other clips. | Maybe half a sentence (join) or two sentences (split). |
+
+Red = probably not usable as it is. Amber = worth a listen.
+
+- The line at the top of the Clips panel counts them, e.g. *280 good · 18 to check · 2 problems*.
+- Switch on **Only clips that need attention** to see just those. **Previous / Next** (or **N**) then jump from one to the next.
+- Select a clip to see what was found, the measurements, and what to do.
+- When you export, the app warns you if any clips have red labels.
+- `metadata.csv` gets the columns `quality`, `quality_issues`, `voice_db` and `voice_above_background_db`, so you can
+  also filter in a spreadsheet or in Airtable.
+- The same labels appear on the **Sort & convert** page.
+
 ### The editing toolbar
 
 Under the waveform there is a strip showing the **whole recording**: the clips are marked on it, and a white frame

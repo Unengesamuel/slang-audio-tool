@@ -29,6 +29,7 @@ js/app.js               User interface: state, event handlers, waveform drawing,
 js/audio.js             Audio maths: decode → mono, resample, WAV writer, silence detection, clean-up chain.
 js/denoise.js           Noise reduction (FFT + spectral gating).
 js/store.js             Saved projects (IndexedDB): keeps recordings + work so people can continue later.
+js/quality.js           Quality checks: measures each clip and labels problems (distorted, noisy, quiet, …).
 js/airtable.js          Talks to Airtable: read rows, upload WAVs into an attachment column.
 js/zip.js               Writes ZIP files (no compression). About 90 lines.
 js/csv.js               Reads CSV/TSV (Airtable exports), writes metadata.csv.
@@ -39,7 +40,7 @@ tests/smoke.test.js     End-to-end test in a headless browser.
 docs/                   This guide and the user guide.
 ```
 
-Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → app`.
+Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → quality → app`.
 Each file adds itself to one global object, `window.SAT` (e.g. `SAT.audio`, `SAT.denoise`), so the others can use it.
 
 ## 3. How it works
@@ -222,6 +223,28 @@ Older versions also kept clip positions here for the 20 most recent files (`save
   re-rendering the whole clip list. Measured with a 22-minute recording of ~300 clips: about 17 ms per mouse move
   (was about 55–60 ms). Keep the list out of per-mouse-move work.
 
+### 3.5c Quality checks (`js/quality.js`)
+
+- `SAT.quality.measure(samples, sr)` measures the clip **as recorded** (before clean-up), in 20 ms frames:
+  - speech level (energy average of the loudest 30% of frames);
+  - background (10th percentile);
+  - voice-above-background (SNR);
+  - peak;
+  - clipping (runs of ≥ 3 samples at ≥ 0.97 of full scale);
+  - share of frames clearly above the background;
+  - the loudness of the first/last 40 ms.
+- `SAT.quality.judge(m, { typical })` turns them into issues with a level (`problem` / `warning`) and plain-language
+  advice. `typical` = the median clip length of the set (for *Short* / *Long*). **All limits are in `LIMITS`** at the
+  top of the file. Tune them there after listening to real recordings.
+- In `app.js`: `clipMetrics(seg)` caches the measurement on the clip (`seg._m`, keyed by start/end or file), so it is
+  only redone when the clip changes. `renderSegments()` judges every clip (cheap) and stores `seg._q`.
+  `renderQuality()` draws the summary and the clip's box. The filter is the `only-attention` class on the list.
+  `stepClip()` skips good clips while the filter is on. Export warns on problems and adds the columns to
+  `metadata.csv`. Sort & convert measures each file on load (`it.metrics`).
+- `tests/quality.test.js`: every kind of fault is flagged on made-up clips, **40 normal auto-sliced sentences
+  give no false alarms**, and the labels, filter, explanation and `metadata.csv` columns work in the app.
+  Keep the "no false alarms" check passing when tuning: too many labels and people stop reading them.
+
 ### 3.6 Echo reduction (`SAT.denoise.dereverb`)
 
 Late-reverberation suppression by spectral subtraction (Lebart, Boucher & Denbigh, 2001). In each ~64 ms slice and
@@ -265,7 +288,7 @@ npx playwright install chromium      # once
 npm test
 ```
 
-`npm test` runs `tests/smoke.test.js` (main workflows, Airtable) and `tests/editor.test.js` (saving and continuing,
+`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks) and `tests/editor.test.js` (saving and continuing,
 undo/redo, split/join, zoom, overview, pinch and one-finger scroll, speed/loop, Original/Cleaned, echo reduction).
 Shared helpers are in `tests/helpers.js`. `SAT.state` exposes the app state to tests (and to the browser console).
 
@@ -286,6 +309,7 @@ add a check to `tests/smoke.test.js`.
 - [ ] Send 2–3 clips to a test Airtable table. They land in the right rows and play in Airtable.
 - [ ] On a real phone: pinch-zoom and scroll the waveform, drag an edge, Split / Join / Undo.
 - [ ] Close the browser completely, reopen the site: **Continue** brings the work back.
+- [ ] Quality labels on real recordings: listen to a few labelled and a few unlabelled clips. Do the labels match what you hear?
 - [ ] Echo reduction on a real roomy recording: compare Original/Cleaned; the voice should not sound robotic at Medium.
 - [ ] Open the app on an Android phone **and** an iPhone: the layout fits and playback works.
 - [ ] Switch the computer to dark mode and check that everything is readable.

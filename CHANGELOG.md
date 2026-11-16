@@ -3,6 +3,27 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.10.0 — 2026-11-16
+
+### Added
+- **Automatic quality checks** for every clip: *Distorted*, *No speech*, *(Very) noisy*, *(Very) quiet*,
+  *Cut off at start/end*, *(Very) short*, *Long*. Red = probably unusable, amber = worth a listen.
+  - Coloured labels in the clip list.
+  - A summary (e.g. *280 good · 18 to check · 2 problems*).
+  - An **Only clips that need attention** filter; Previous/Next then jump between those clips.
+  - In the clip editor: what was found, the measurements and what to do.
+- Export warns about clips with problems. `metadata.csv` gets `quality`, `quality_issues`, `voice_db` and
+  `voice_above_background_db`.
+- The same labels on the Sort & convert page.
+- `js/quality.js` (all limits in one place) and `tests/quality.test.js` (each fault is caught; 40 normal sentences
+  give no false alarms).
+
+### Fixed
+- Laptop sidebar: a tall clip editor could push *Export clips* off the bottom of the screen. The sidebar now scrolls
+  when needed, and the export buttons stay pinned at its bottom.
+- Clip names could be squeezed to nothing by the labels next to them in a narrow sidebar. Names keep a minimum width,
+  and the original file name is shown in the clip editor instead of the sidebar list.
+
 ## 1.9.0 — 2026-11-16
 
 ### Changed
