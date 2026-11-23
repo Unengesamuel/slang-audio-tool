@@ -76,5 +76,41 @@
     return new Blob([...parts, ...central, e.buffer], { type: 'application/zip' });
   }
 
-  SAT.zip = { makeZip, crc32 };
+  /**
+   * Read a ZIP written by makeZip (files stored, not compressed). Returns [{ path, blob }] — the file contents are
+   * slices of the original blob, so even large archives are not copied into memory.
+   * Throws a readable error for files that are not ZIPs or that another program has re-compressed.
+   */
+  async function readZip(blob) {
+    const tailLen = Math.min(blob.size, 66 * 1024); // the end record is within the last 64 KB (+ comment)
+    const tail = new DataView(await blob.slice(blob.size - tailLen).arrayBuffer());
+    let end = -1;
+    for (let i = tailLen - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { end = i; break; }
+    if (end < 0) throw new Error('This is not a project file (it is not a ZIP archive).');
+    const count = tail.getUint16(end + 10, true);
+    const cdSize = tail.getUint32(end + 12, true);
+    const cdOffset = tail.getUint32(end + 16, true);
+    const cd = new DataView(await blob.slice(cdOffset, cdOffset + cdSize).arrayBuffer());
+    const dec = new TextDecoder();
+    const entries = [];
+    let p = 0;
+    for (let k = 0; k < count; k++) {
+      if (cd.getUint32(p, true) !== 0x02014b50) throw new Error('The project file is damaged.');
+      const method = cd.getUint16(p + 10, true);
+      const size = cd.getUint32(p + 20, true);
+      const nameLen = cd.getUint16(p + 28, true), extraLen = cd.getUint16(p + 30, true), commentLen = cd.getUint16(p + 32, true);
+      const offset = cd.getUint32(p + 42, true);
+      const path = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLen));
+      p += 46 + nameLen + extraLen + commentLen;
+      if (path.endsWith('/')) continue; // folder entry
+      if (method !== 0) throw new Error('This project file was re-packed by another program, so it cannot be opened. Send the original file again.');
+      const local = new DataView(await blob.slice(offset, offset + 30).arrayBuffer());
+      if (local.getUint32(0, true) !== 0x04034b50) throw new Error('The project file is damaged.');
+      const start = offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+      entries.push({ path, blob: blob.slice(start, start + size) });
+    }
+    return entries;
+  }
+
+  SAT.zip = { makeZip, readZip, crc32 };
 })();

@@ -30,6 +30,7 @@ js/audio.js             Audio maths: decode → mono, resample, WAV writer, sile
 js/denoise.js           Noise reduction (FFT + spectral gating).
 js/store.js             Saved projects (IndexedDB): keeps recordings + work so people can continue later.
 js/quality.js           Quality checks: measures each clip and labels problems (distorted, noisy, quiet, …).
+js/projectfile.js       Project files (.slangaudio): move a recording + all work on it to another device.
 js/airtable.js          Talks to Airtable: read rows, upload WAVs into an attachment column.
 js/zip.js               Writes ZIP files (no compression). About 90 lines.
 js/csv.js               Reads CSV/TSV (Airtable exports), writes metadata.csv.
@@ -40,7 +41,7 @@ tests/smoke.test.js     End-to-end test in a headless browser.
 docs/                   This guide and the user guide.
 ```
 
-Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → quality → app`.
+Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → quality → projectfile → app`.
 Each file adds itself to one global object, `window.SAT` (e.g. `SAT.audio`, `SAT.denoise`), so the others can use it.
 
 ## 3. How it works
@@ -193,6 +194,26 @@ Older versions also kept clip positions here for the 20 most recent files (`save
 - `navigator.storage.persist()` is requested so the browser is less likely to clear projects when space runs low.
 - The *Sort & convert* page is **not** saved as a project.
 
+### 3.4b Project files: moving work between devices (`js/projectfile.js`)
+
+- Format: a ZIP (stored, no compression; written by `SAT.zip.makeZip`, read by `SAT.zip.readZip`) with
+  `project.json` + `audio/<n>/<original file name>`. `project.json` = `{ format: "slang-audio-project", version: 1,
+  kind, name, created, exported, app, files, state, workspace }`. `state` is the same as in IndexedDB
+  (`projectState()`). `workspace` = sentence list text, naming (ID sequence), default language and output settings
+  (`workspaceSnapshot()`), because clip names and output depend on them. The extension is `.slangaudio`.
+- **Save:** `saveProjectFile()` (open work; flushes the save first) and `exportSavedProject(id)` (from the start-screen
+  list) → `showShareDialog(file)`. The dialog offers **Share…** when `navigator.canShare({ files })` says yes (most
+  phones), and always **Download**. Share is started by its own button press, because browsers only allow it right
+  after a tap.
+- **Open:** `importProjectFile(file)` (the *Open project file* button, or dropping a `.slangaudio` file). It reads and
+  checks the file (clear messages for a wrong, damaged, re-packed or newer-version file). If the same work
+  (kind + name + size) is already saved, it asks to replace it or keep it. Then `applyWorkspace()`, then it stores
+  the project and opens it with `resumeProject()`. If there is no room to store it, it opens it anyway, unsaved, and says so.
+- If you change `projectState()` or `workspaceSnapshot()` in an incompatible way, bump `VERSION` in `projectfile.js`
+  and handle older versions in `read()`. Older apps refuse newer files with a "reload to update" message.
+- `APP_VERSION` in `app.js` is written into project files. Keep it in step with `package.json`.
+- Measured: a 22-minute recording (42 MB WAV, 304 clips) saves in ~0.3 s and opens on another device in ~0.9 s.
+
 ### 3.5 Editing tools (`app.js`, "cut: editing tools" and "cut: waveform canvas")
 
 - **Undo/redo:** `checkpoint()` stores a copy of the clips before every change (add, delete, edge move, split, join,
@@ -288,7 +309,7 @@ npx playwright install chromium      # once
 npm test
 ```
 
-`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks) and `tests/editor.test.js` (saving and continuing,
+`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
 undo/redo, split/join, zoom, overview, pinch and one-finger scroll, speed/loop, Original/Cleaned, echo reduction).
 Shared helpers are in `tests/helpers.js`. `SAT.state` exposes the app state to tests (and to the browser console).
 
@@ -309,6 +330,7 @@ add a check to `tests/smoke.test.js`.
 - [ ] Send 2–3 clips to a test Airtable table. They land in the right rows and play in Airtable.
 - [ ] On a real phone: pinch-zoom and scroll the waveform, drag an edge, Split / Join / Undo.
 - [ ] Close the browser completely, reopen the site: **Continue** brings the work back.
+- [ ] Phone → laptop: Save project file → Share… to WhatsApp/Drive → Open project file on the laptop. Clips and names match.
 - [ ] Quality labels on real recordings: listen to a few labelled and a few unlabelled clips. Do the labels match what you hear?
 - [ ] Echo reduction on a real roomy recording: compare Original/Cleaned; the voice should not sound robotic at Medium.
 - [ ] Open the app on an Android phone **and** an iPhone: the layout fits and playback works.
@@ -319,7 +341,7 @@ add a check to `tests/smoke.test.js`.
 The live site (GitHub Pages) serves whatever is on the published branch.
 
 1. Make your changes on a separate branch and run `npm test`.
-2. Add a line to `CHANGELOG.md` and bump `"version"` in `package.json`.
+2. Add a line to `CHANGELOG.md` and bump `"version"` in `package.json` **and** `APP_VERSION` in `js/app.js`.
 3. **Bump the cache name in `sw.js`** (`slang-audio-tool-v2` → `v3`). This tells installed phone apps to fetch
    the new files. If you forget, phones can keep showing the old version for a while.
 4. Merge into the published branch. GitHub Pages redeploys within a few minutes.

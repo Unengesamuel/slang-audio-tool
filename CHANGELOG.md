@@ -3,6 +3,19 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.11.0 — 2026-11-23
+
+### Added
+- **Move work between devices** with a project file (`.slangaudio`). It holds the audio and all the work on it: clips,
+  names, sentence list, ID sequence and output settings.
+  - *Save project file* (above the waveform, or from the start-screen list) → **Share…** (phones: WhatsApp, Drive,
+    email…) or **Download**.
+  - *Open project file* on the start screen (or drop the file on the page) → continue where you stopped; the work is
+    then saved on that device too.
+  - Replacing an older copy on the other device is confirmed first.
+  - Clear messages for wrong, damaged or newer-version files.
+- `js/projectfile.js`, a ZIP reader in `js/zip.js`, and `tests/projectfile.test.js` (two simulated devices).
+
 ## 1.10.0 — 2026-11-16
 
 ### Added

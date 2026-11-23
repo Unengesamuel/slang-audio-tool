@@ -48,6 +48,8 @@
       <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-devices" viewBox="0 0 24 24"><rect x="2.5" y="5" width="13" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M1.5 18h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="17.5" y="8" width="5" height="11" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" stroke="currentColor" stroke-width="1.8"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -109,7 +111,14 @@
             </label>
           </div>
         </div>
-        <p class="dz-foot muted desktop-only">You can also drag a recording, several files or a folder onto this page.</p>
+        <p class="dz-foot muted desktop-only">You can also drag a recording, several files, a folder or a project file onto this page.</p>
+        <div class="dz-project">
+          <span class="muted">Continuing work from another device?</span>
+          <label class="btn sm file-btn">
+            <input id="project-file" type="file">
+            <svg class="i"><use href="#i-devices"/></svg> Open project file
+          </label>
+        </div>
       </div>
 
       <div id="cut-batch" class="panel batch-head" hidden>
@@ -121,6 +130,7 @@
           </div>
         </div>
         <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
+        <button id="batch-save-file" class="btn ghost" type="button" title="Save this work as one file, to continue on another device"><svg class="i"><use href="#i-devices"/></svg> Save project file</button>
         <button id="batch-close" class="btn ghost" type="button"><svg class="i"><use href="#i-x"/></svg> Close folder</button>
       </div>
 
@@ -138,6 +148,7 @@
               <input id="cut-file-2" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
               Replace file
             </label>
+            <button id="cut-save-file" class="btn ghost" type="button" title="Save this work as one file, to continue on another device"><svg class="i"><use href="#i-devices"/></svg> Save project file</button>
             <button id="cut-close" class="btn ghost" type="button" title="Close this recording"><svg class="i"><use href="#i-x"/></svg> Close</button>
           </div>
         </div>
@@ -481,6 +492,9 @@ tiv: tv, tiv</textarea>
         <h3>Saving and continuing later</h3>
         <p>Your work is saved on this device automatically, including the recording itself. Close the site whenever you like; next time press <b>Continue</b> on the start screen. Saved work stays in this browser on this device.</p>
 
+        <h3>Moving work to another device</h3>
+        <p>Press <b>Save project file</b> (above the waveform). It makes one file with the audio and all your work. Send it to your other device (<b>Share…</b> on a phone, or download it and use WhatsApp, Drive, email or USB). There, press <b>Open project file</b> on the start screen and continue where you stopped. The devices don't sync by themselves, so send a new file each time you switch.</p>
+
         <h3>Editing tools</h3>
         <p>On a laptop the <b>Clips</b> panel stays on screen on the right. Hold <b>Ctrl</b> and scroll (or pinch the trackpad) to zoom; scroll sideways or hold <b>Shift</b> and scroll to move. Below the waveform: an overview of the whole recording (tap it to jump), then <b>Undo/Redo</b>, <b>Split</b> (at the playhead), <b>Join next</b>, <b>Previous/Next</b> clip, zoom buttons, playback <b>speed</b> and <b>Loop</b>. On a phone, drag the waveform to scroll and pinch to zoom. In a clip, <b>Hear start</b> / <b>Hear end</b> play just around the cut.</p>
 
@@ -658,6 +672,33 @@ tiv: tv, tiv</textarea>
     </form>
   </dialog>
 
+  <!-- ============================== PROJECT FILE READY ============================== -->
+  <dialog id="share-dialog" class="sheet" aria-labelledby="share-title">
+    <form method="dialog" class="sheet-inner">
+      <header class="sheet-head">
+        <h2 id="share-title">Project file ready</h2>
+        <button class="icon-btn" value="close" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="share-file">
+          <span class="file-icon"><svg class="i"><use href="#i-devices"/></svg></span>
+          <div><div id="share-name" class="file-name"></div><div id="share-size" class="sub"></div></div>
+        </div>
+        <p>This one file holds the audio and all your work on it: clips, names, sentence list, ID sequence and output settings.</p>
+        <ol class="steps">
+          <li>Send it to your other device — <span id="share-how">with WhatsApp, email, Google Drive or a USB cable</span>.</li>
+          <li>On that device, open Slang Audio and press <b>Open project file</b> on the start screen (on a computer you can also drag the file onto the page).</li>
+          <li>Continue where you left off. From then on the work is saved on that device too.</li>
+        </ol>
+        <p class="hint">Changes you make on one device do not appear on the other by themselves — send a new project file whenever you switch.</p>
+      </div>
+      <footer class="sheet-foot">
+        <button id="share-download" class="btn" type="button"><svg class="i"><use href="#i-download"/></svg> Download</button>
+        <button id="share-send" class="btn primary" type="button" hidden><svg class="i"><use href="#i-share"/></svg> Share…</button>
+      </footer>
+    </form>
+  </dialog>
+
   <datalist id="lang-list"></datalist>
 
   <div id="overlay" class="overlay" hidden>
@@ -675,6 +716,7 @@ tiv: tv, tiv</textarea>
   <script src="js/airtable.js"></script>
   <script src="js/store.js"></script>
   <script src="js/quality.js"></script>
+  <script src="js/projectfile.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

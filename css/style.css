@@ -196,6 +196,11 @@ label.check { flex-direction: row; align-items: center; gap: .5rem; font-weight:
 .dz-or span { padding: .4rem 0; }
 .dz-foot { grid-column: 1 / -1; text-align: center; font-size: .82rem; margin: .4rem 0 0; }
 .head-actions { display: flex; gap: .25rem; flex: none; }
+.dz-project { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: .6rem; flex-wrap: wrap; padding-top: .9rem; border-top: 1px solid var(--line); font-size: .88rem; }
+.share-file { display: flex; align-items: center; gap: .7rem; margin: .4rem 0 .6rem; }
+.share-file .file-name { overflow-wrap: anywhere; white-space: normal; }
+#share-dialog .sheet-foot { justify-content: flex-end; gap: .5rem; }
+#share-dialog p { font-size: .92rem; }
 .batch-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .batch-head .sub { margin: 0; }
 .batch-head .file-meta { flex: 1; }

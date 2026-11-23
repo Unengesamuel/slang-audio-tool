@@ -6,6 +6,7 @@ A web app for preparing **Slanguage** training audio. It runs in the browser on 
 - **Sort & convert.** Turn a batch of mixed files (e.g. English and Tiv) into WAV files, with one folder per language.
 - **Edit comfortably.** Undo/redo, split and join clips, an overview of the whole recording, pinch-zoom on phones, playback speed and loop.
 - **Save and continue later.** Everything is saved on the device automatically. Press *Continue* next time.
+- **Move work between devices.** Save a project file on the phone, send it (WhatsApp, Drive…), and open it on the laptop.
 - **Check quality.** Every clip is checked for distortion, noise, low volume, cut-off words and odd lengths, with a plain explanation of what to do.
 - **Clean up.** Reduce background noise and echo, remove rumble, trim silence and even out the volume.
 - **Send to Airtable.** Upload each clip straight into the row with its Sentence_ID.

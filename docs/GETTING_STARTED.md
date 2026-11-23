@@ -97,6 +97,27 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 - **Delete** a clip that shouldn't be there. The names (or IDs) of the clips after it shift up by one, so they stay in order.
 - If you type a name yourself, that clip keeps your name even if the sentence list changes.
 
+### Moving work to another device (phone ↔ laptop)
+
+1. On the device you are working on, press **Save project file** (next to *Close* above the waveform, or the
+   small device icon next to *Continue* in the start-screen list).
+   This makes one file, e.g. `Business and Trade.slangaudio`. It holds the audio **and** all your work on it: clips,
+   names, sentence list, ID sequence and output settings. It is about the size of the recording (20–40 MB for 20 minutes).
+2. Get the file to the other device:
+   - on a phone, press **Share…** and choose WhatsApp, Google Drive, email, Nearby Share…;
+   - otherwise press **Download** and send it any way you like (WhatsApp, email, Drive, USB cable).
+3. On the other device, open Slang Audio and press **Open project file** at the bottom of the start screen (on a
+   computer you can also drag the file onto the page). You continue exactly where you stopped, and from then on the
+   work is saved on that device too.
+
+Good to know:
+- The two devices do **not** stay in sync by themselves. Send a new project file each time you switch.
+- If the other device already has an older copy of the same recording, it asks whether to replace it with the
+  work in the file (OK) or keep its own copy (Cancel).
+- Opening a project file also takes over its sentence list, ID sequence and output settings, so the clips come out
+  exactly the same on both devices.
+- Nothing is uploaded by the app. The file only goes where you send it.
+
 ### Quality checks
 
 Every clip is checked automatically as soon as it exists, and again whenever you change its start or end.
@@ -160,8 +181,7 @@ recording itself, all clips, their names, the zoom and where you were. The edito
 - Folders of clips are saved too.
 - Press the bin icon in the list to delete saved work you no longer need. Your original file is not affected.
   Recordings take up space on the device (the list shows how much).
-- Saved work is kept in **this browser on this device**. It does not move to your laptop if you started on your phone.
-  To move work, export the clips.
+- Saved work is kept in **this browser on this device**. To continue on another device, use a project file (next section).
 - If the browser cannot keep a copy (for example, the phone is full), the editor says *Not saved on this device*.
   Clip positions are still remembered, and they come back when you open the same file again.
 

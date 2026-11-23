@@ -3,6 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
+  const APP_VERSION = '1.11.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -238,6 +239,7 @@
           <div class="recent-meta">${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtLength(p.duration)} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
         </div>
         <button class="btn sm primary" data-resume>Continue</button>
+        <button class="icon-btn" data-export title="Save as a project file, to continue on another device" aria-label="Save ${esc(p.name)} as a project file">${icon('devices')}</button>
         <button class="icon-btn danger" data-forget title="Delete from this device" aria-label="Delete ${esc(p.name)} from this device">${icon('trash')}</button>
       </li>`).join('');
     const u = await SAT.store.usage();
@@ -255,6 +257,8 @@
       toast('Deleted from this device.');
     } else if (e.target.closest('[data-resume]')) {
       resumeProject(id);
+    } else if (e.target.closest('[data-export]')) {
+      exportSavedProject(id);
     }
   });
   async function resumeProject(id) {
@@ -276,6 +280,152 @@
       toast('Could not open the saved work: ' + err.message, 6000);
     }
   }
+
+  // ------------------------------------------------------------------ project files: move work between devices
+  // See js/projectfile.js for the file format. "Workspace" = the things outside the project that its clip names
+  // depend on (sentence list, ID sequence, default language) plus the output settings, so the other device
+  // produces exactly the same clips.
+  function workspaceSnapshot() {
+    return {
+      sentencesText: $('sentences').value, naming: Object.assign({}, S.naming),
+      defaultLang: $('default-lang').value, settings: Object.assign({}, S.settings),
+    };
+  }
+  /** Take over the sentence list, ID sequence, default language and settings from a project file. */
+  function applyWorkspace(ws) {
+    if (!ws) return;
+    if (typeof ws.sentencesText === 'string') { $('sentences').value = ws.sentencesText; }
+    if (ws.naming) {
+      Object.assign(S.naming, ws.naming);
+      $('seq-start').value = S.naming.start;
+      document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === S.naming.mode));
+    }
+    if (typeof ws.defaultLang === 'string') $('default-lang').value = ws.defaultLang;
+    if (ws.settings) { Object.assign(S.settings, ws.settings); settingsToUI(); }
+    parseSentences();
+    save();
+  }
+
+  /** The files of the open work: from this device's saved copy, or (if it could not be saved) from memory. */
+  async function currentFiles() {
+    const c = S.cut;
+    if (c.projectId) {
+      const rows = await SAT.store.getFiles(c.projectId);
+      if (rows.length) return rows.map((r) => ({ name: r.name, path: r.path, blob: r.blob }));
+    }
+    if (c.batch) return c.batchFiles || [];
+    return c.file ? [{ name: c.file.name, path: c.file.name, blob: c.file }] : [];
+  }
+
+  async function saveProjectFile() {
+    const c = S.cut;
+    if (!c.file && !c.batch) return;
+    busy('Preparing the project file…');
+    try {
+      save(true);
+      await projectWrite; // make sure the latest changes are in
+      const p = c.projectId ? await SAT.store.getProject(c.projectId) : null;
+      const file = await SAT.projectFile.build({
+        kind: c.batch ? 'folder' : 'recording', name: c.batch ? c.batchName : c.file.name, created: p && p.created,
+        state: projectState(), workspace: workspaceSnapshot(), files: await currentFiles(), appVersion: APP_VERSION,
+      });
+      done();
+      showShareDialog(file);
+    } catch (err) {
+      console.error(err);
+      done();
+      toast('Could not make the project file: ' + err.message, 7000);
+    }
+  }
+  $('cut-save-file').addEventListener('click', saveProjectFile);
+  $('batch-save-file').addEventListener('click', saveProjectFile);
+
+  async function exportSavedProject(id) {
+    busy('Preparing the project file…');
+    try {
+      const p = await SAT.store.getProject(id);
+      const rows = await SAT.store.getFiles(id);
+      const file = await SAT.projectFile.build({
+        kind: p.kind, name: p.name, created: p.created, state: p.state, workspace: workspaceSnapshot(),
+        files: rows.map((r) => ({ name: r.name, path: r.path, blob: r.blob })), appVersion: APP_VERSION,
+      });
+      done();
+      showShareDialog(file);
+    } catch (err) {
+      console.error(err);
+      done();
+      toast('Could not make the project file: ' + err.message, 7000);
+    }
+  }
+
+  let shareFile = null;
+  function showShareDialog(file) {
+    shareFile = file;
+    $('share-name').textContent = file.name;
+    $('share-size').textContent = fmtBytes(file.size);
+    // phones (and some computers) can hand the file straight to WhatsApp, Drive, email…
+    const canShare = !!(navigator.canShare && navigator.share && (() => { try { return navigator.canShare({ files: [file] }); } catch (e) { return false; } })());
+    $('share-send').hidden = !canShare;
+    $('share-download').classList.toggle('primary', !canShare); // the main button when it is the only way
+    $('share-how').textContent = canShare ? 'press Share… and choose WhatsApp, Google Drive, email, Nearby Share…' : 'with WhatsApp, email, Google Drive or a USB cable';
+    const d = $('share-dialog');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+  $('share-download').addEventListener('click', () => {
+    if (!shareFile) return;
+    download(shareFile, shareFile.name);
+    toast('Saved to your Downloads.');
+  });
+  $('share-send').addEventListener('click', async () => {
+    if (!shareFile) return;
+    try {
+      await navigator.share({ files: [shareFile], title: shareFile.name });
+    } catch (err) {
+      if (err && err.name === 'AbortError') return; // the person closed the share menu
+      download(shareFile, shareFile.name);
+      toast('Sharing did not work here, so the file was downloaded instead.', 5000);
+    }
+  });
+
+  /** Open a project file from another device: keep a copy on this device, then continue the work. */
+  async function importProjectFile(file) {
+    busy('Opening the project file…');
+    let data;
+    try {
+      data = await SAT.projectFile.read(file);
+    } catch (err) {
+      done();
+      return toast(err.message, 8000);
+    }
+    const bytes = data.files.reduce((sum, f) => sum + f.blob.size, 0);
+    const existing = await findProject(data.kind, data.name, bytes);
+    if (existing) {
+      done();
+      const useFile = confirm(`“${data.name}” is already on this device (saved ${fmtAgo(existing.updated)}).\n\nOK — replace it with the work in this project file.\nCancel — keep the version on this device.`);
+      if (!useFile) return resumeProject(existing.id);
+      busy('Opening the project file…');
+      await SAT.store.deleteProject(existing.id);
+    }
+    applyWorkspace(data.workspace); // before opening, so the clips get the same names as on the other device
+    try {
+      const p = await SAT.store.createProject({ kind: data.kind, name: data.name, files: data.files, state: data.state });
+      await resumeProject(p.id);
+      toast(`Opened “${data.name}” from the project file (${(data.state.segments || []).length} clips). It is saved on this device now too.`, 6000);
+    } catch (err) {
+      // not enough space to keep a copy: open it anyway, without saving
+      console.warn('could not store imported project', err);
+      const files = data.files.map((f) => { const x = new File([f.blob], f.name, { type: f.blob.type }); x.relPath = f.path; return x; });
+      const project = { id: null, state: data.state };
+      if (data.kind === 'folder') await loadCutBatch(files, data.name, project);
+      else await loadCutFile(files[0], project);
+      toast('Opened the project file, but this device has no room to keep a copy — save a project file again before closing.', 8000);
+    }
+  }
+  $('project-file').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) importProjectFile(f);
+  });
 
   // ------------------------------------------------------------------ player
   const player = (SAT.player = {
@@ -356,8 +506,9 @@
   }
 
   // ------------------------------------------------------------------ settings UI
-  function bindSettings() {
-    const s = Object.assign(S.settings, saved.settings || {});
+  /** Show S.settings in the settings window (at start-up, and when a project file brings its own settings). */
+  function settingsToUI() {
+    const s = S.settings;
     $('set-rate').value = s.rate;
     $('set-bits').value = s.bits;
     $('set-template').value = s.template;
@@ -373,6 +524,12 @@
     $('set-dereverb').checked = s.dereverb;
     $('set-dereverb-strength').value = s.dereverbStrength;
     syncHearMode();
+    updateSummary();
+  }
+
+  function bindSettings() {
+    const s = Object.assign(S.settings, saved.settings || {});
+    settingsToUI();
 
     const read = () => {
       s.rate = +$('set-rate').value;
@@ -614,7 +771,9 @@
   cutTab.addEventListener('drop', async (e) => {
     e.preventDefault();
     cutTab.classList.remove('drop');
-    const files = (await droppedFiles(e.dataTransfer)).filter(isAudio);
+    const dropped = await droppedFiles(e.dataTransfer);
+    if (dropped.length === 1 && SAT.projectFile.isProjectFile(dropped[0])) return importProjectFile(dropped[0]);
+    const files = dropped.filter(isAudio);
     if (!files.length) return toast('That is not an audio file.');
     // one file = a long recording to cut; several files or a folder = clips to name
     if (files.length === 1 && !files[0].fromFolder) loadCutFile(files[0]);
@@ -712,7 +871,7 @@
       }) : null).filter(Boolean);
     }
     Object.assign(c, {
-      batch: true, batchName: label, segments: clips, selected: clips.length ? 0 : -1,
+      batch: true, batchName: label, segments: clips, batchFiles: files.map((f) => ({ name: f.name, path: pathOf(f), blob: f })), selected: clips.length ? 0 : -1,
       file: null, buffer: null, samples: null, peaks: null, key: null, markIn: null, noise: null, profile: null,
       projectId: null, projectMarker: null,
     });
@@ -727,8 +886,8 @@
     renderBatchInfo();
     renderSegments();
     if (project) {
-      c.projectId = project.id;
-      setSaveStatus('saved');
+      c.projectId = project.id || null;
+      setSaveStatus(project.id ? 'saved' : 'off');
       toast(`Continuing where you left off: ${clips.length} clips.`);
     } else {
       startProject('folder', label, files.map((f) => ({ blob: f, name: f.name, path: pathOf(f) })));
@@ -809,8 +968,8 @@
       resizeCanvas();
       $('zoom').value = Math.round(clamp(zoomFrac(), 0, 1) * 1000);
       if (project) {
-        c.projectId = project.id;
-        setSaveStatus('saved');
+        c.projectId = project.id || null;
+        setSaveStatus(project.id ? 'saved' : 'off');
         toast(c.segments.length ? `Continuing where you left off: ${c.segments.length} clips.` : 'Continuing your saved work.');
       } else {
         startProject('recording', f.name, [{ blob: f, name: f.name }]);
