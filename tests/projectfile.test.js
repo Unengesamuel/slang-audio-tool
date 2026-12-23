@@ -32,6 +32,7 @@ fs.writeFileSync(notAProject, 'hello');
   const clipNames = (page) => page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
   const saveFile = async (page, button, as) => {
     await page.click(button);
+    if (button.includes('[data-menu]')) await page.click('#item-menu [data-act="export"]'); // from the "⋯" menu
     await page.waitForSelector('#share-dialog[open]');
     const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#share-download')]);
     const out = path.join(TMP, as);
@@ -68,7 +69,7 @@ fs.writeFileSync(notAProject, 'hello');
 
     // ---------- device B (e.g. the laptop): continue ----------
     const B = await device('B');
-    check('device B starts empty', await B.isHidden('#recent'));
+    check('device B starts empty', (await B.$$eval('#recent-list li', (els) => els.length)) === 0 && await B.isVisible('#lib-empty'));
     await openFile(B, file1);
     check('B opens the recording from the project file', (await B.textContent('#cut-file-info')) === 'interview.wav');
     check('B has the same clips and names', (await clipNames(B)).join('|') === 'ANI_7001|My own name|ANI_7003', (await clipNames(B)).join('|'));
@@ -98,7 +99,7 @@ fs.writeFileSync(notAProject, 'hello');
     await A.waitForFunction(() => document.getElementById('batch-save-status').textContent === 'Saved on this device', null, { timeout: 5000 });
     await A.click('#batch-close');
     await A.waitForSelector('#recent:not([hidden])');
-    const folderFile = await saveFile(A, '#recent-list li:first-child [data-export]', 'folder.slangaudio');
+    const folderFile = await saveFile(A, '#recent-list li:first-child [data-menu]', 'folder.slangaudio');
     check('a folder project file holds every clip', zipNames(folderFile).join(',') === 'audio/0/a1.wav,audio/1/a2.wav,project.json', zipNames(folderFile).join(','));
     await B.click('#cut-close');
     await openFile(B, folderFile);

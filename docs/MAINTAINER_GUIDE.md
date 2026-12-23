@@ -28,7 +28,7 @@ css/style.css           All styling. Colours are variables at the top (:root); d
 js/app.js               User interface: state, event handlers, waveform drawing, export logic.
 js/audio.js             Audio maths: decode → mono, resample, WAV writer, silence detection, clean-up chain.
 js/denoise.js           Noise reduction (FFT + spectral gating).
-js/store.js             Saved projects (IndexedDB): keeps recordings + work so people can continue later.
+js/store.js             Saved projects and My work folders (IndexedDB): keeps recordings + work so people can continue later.
 js/quality.js           Quality checks: measures each clip and labels problems (distorted, noisy, quiet, …).
 js/projectfile.js       Project files (.slangaudio): move a recording + all work on it to another device.
 js/airtable.js          Talks to Airtable: read rows, upload WAVs into an attachment column.
@@ -180,8 +180,11 @@ Older versions also kept clip positions here for the 20 most recent files (`save
 
 **Projects** (a recording or folder plus the work on it) go in **IndexedDB**, the browser's database, via `js/store.js`:
 
-- Database `slang-audio`, store `projects` (`{ id, kind, name, created, updated, bytes, fileCount, clipCount, duration, state }`)
-  and store `files` (`{ key: id:n, projectId, n, name, path, blob }`). The audio is stored **once**, as the original file,
+- Database `slang-audio` (**version 2**): store `projects` (`{ id, kind, name, title, folderId, created, updated, bytes,
+  fileCount, clipCount, duration, state }`), store `files` (`{ key: id:n, projectId, n, name, path, blob }`) and store
+  `folders` (`{ id, name, parentId, created }`, added in version 2; projects saved by version 1 have no `folderId` and
+  show at the top level). `name` = the original file name (used by `findProject()` to recognise the same file);
+  `title` = the name given in My work. The audio is stored **once**, as the original file,
   when it is first opened (`startProject()`). After that only `state` is rewritten.
 - `state` = `projectState()` in `app.js`: the clips (`serializeSeg`), selected clip, playhead, view, noise sample and
   *Expected clips*. Folder clips refer to their file by `fileIndex`.
@@ -193,6 +196,24 @@ Older versions also kept clip positions here for the 20 most recent files (`save
 - The start screen list is `renderRecent()`. *Continue* → `resumeProject(id)`; the bin → `SAT.store.deleteProject(id)`.
 - `navigator.storage.persist()` is requested so the browser is less likely to clear projects when space runs low.
 - The *Sort & convert* page is **not** saved as a project.
+
+### 3.4a My work: folders inside folders ("library" section in `app.js`)
+
+- `lib = { folderId, query, sort, folders, projects }`. `renderRecent(cached)` draws the start-screen list: the path bar
+  (`#lib-path`), the folders and recordings in `lib.folderId` (or search results across everything), and the empty
+  state. Pass `cached = true` to re-draw from what is loaded (browsing, search, sort). Anything that changes the
+  database calls it without, to re-read. Measured with 300 recordings in 40 folders: about 35–70 ms per click.
+- Helpers: `folderChain` (path), `folderAndBelow` (a folder and everything under it; used for counts, for stopping
+  a folder moving into itself, and for deletion), `folderCounts`, `folderPathText`.
+- **⋯ menu** (`openItemMenu` → `itemAction`): Continue / Open, Rename…, Move to folder…, Save project file, Delete.
+  Names are asked with `askName()` (`#name-dialog`), folders are chosen with `chooseFolder()` (`#move-dialog`, a tree,
+  with "New folder here"). `moveItem()` refuses to put a folder inside itself.
+  `SAT.store.deleteFolder()` removes the folder, its folders and their projects.
+- **Drag & drop** (mouse only, `pointer: fine`): rows are draggable with the type `application/x-slang-item`. Folder
+  rows and path-bar parts accept them. The page's own file-drop handler ignores that type.
+- **Where new work goes:** `startProject()` and `importProjectFile()` save into `lib.folderId` (a replaced import keeps
+  the old copy's folder and title). `showWhere()` writes *in My work › …* next to the save status in the editor.
+- `saved.library` (localStorage) remembers the open folder and the sort.
 
 ### 3.4b Project files: moving work between devices (`js/projectfile.js`)
 
@@ -309,7 +330,7 @@ npx playwright install chromium      # once
 npm test
 ```
 
-`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
+`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/library.test.js` (folders in My work, including the database upgrade), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
 undo/redo, split/join, zoom, overview, pinch and one-finger scroll, speed/loop, Original/Cleaned, echo reduction).
 Shared helpers are in `tests/helpers.js`. `SAT.state` exposes the app state to tests (and to the browser console).
 
@@ -330,6 +351,7 @@ add a check to `tests/smoke.test.js`.
 - [ ] Send 2–3 clips to a test Airtable table. They land in the right rows and play in Airtable.
 - [ ] On a real phone: pinch-zoom and scroll the waveform, drag an edge, Split / Join / Undo.
 - [ ] Close the browser completely, reopen the site: **Continue** brings the work back.
+- [ ] My work: make folders inside folders, move recordings by the ⋯ menu (phone) and by dragging (laptop), search.
 - [ ] Phone → laptop: Save project file → Share… to WhatsApp/Drive → Open project file on the laptop. Clips and names match.
 - [ ] Quality labels on real recordings: listen to a few labelled and a few unlabelled clips. Do the labels match what you hear?
 - [ ] Echo reduction on a real roomy recording: compare Original/Cleaned; the voice should not sound robotic at Medium.

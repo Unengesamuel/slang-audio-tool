@@ -207,7 +207,8 @@ const clips = ['a1', 'a2'].map((n) => { const f = path.join(TMP, n + '.wav'); wr
     // delete saved work
     await page.click('#batch-close');
     await page.waitForSelector('#recent:not([hidden])');
-    await page.click('#recent-list li:first-child [data-forget]');
+    await page.click('#recent-list li:first-child [data-menu]'); // the "⋯" menu
+    await page.click('#item-menu [data-act="delete"]');
     await page.waitForFunction(() => document.querySelectorAll('#recent-list li').length === 1);
     check('saved work can be deleted from the device', true);
 

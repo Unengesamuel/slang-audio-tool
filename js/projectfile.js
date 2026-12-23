@@ -9,7 +9,7 @@
    project.json:
      {
        "format": "slang-audio-project", "version": 1,
-       "kind": "recording" | "folder", "name": "...", "created": <ms>, "exported": <ms>, "app": "<app version>",
+       "kind": "recording" | "folder", "name": "...", "title": "<name in My work, optional>", "created": <ms>, "exported": <ms>, "app": "<app version>",
        "files": [{ "n": 0, "name": "...", "path": "..." }],
        "state": { clips, selected clip, view, noise sample, … }          — see projectState() in app.js
        "workspace": { sentencesText, naming, defaultLang, settings }     — sentence list, ID sequence, output settings
@@ -24,10 +24,10 @@
   const EXT = '.slangaudio';
 
   /** files: [{ name, path, blob }] → a File ready to download or share. */
-  async function build({ kind, name, created, state, workspace, files, appVersion }) {
+  async function build({ kind, name, title, created, state, workspace, files, appVersion }) {
     const enc = new TextEncoder();
     const json = {
-      format: FORMAT, version: VERSION, kind, name, created: created || Date.now(), exported: Date.now(), app: appVersion || '',
+      format: FORMAT, version: VERSION, kind, name, title: title || '', created: created || Date.now(), exported: Date.now(), app: appVersion || '',
       files: files.map((f, n) => ({ n, name: f.name, path: f.path || f.name })),
       state, workspace,
     };
@@ -55,7 +55,7 @@
       return { name: f.name, path: f.path || f.name, blob };
     });
     if (!files.length) throw new Error('The project file contains no audio.');
-    return { kind: json.kind === 'folder' ? 'folder' : 'recording', name: json.name || files[0].name, created: json.created, exported: json.exported, state: json.state || {}, workspace: json.workspace || {}, files };
+    return { kind: json.kind === 'folder' ? 'folder' : 'recording', name: json.name || files[0].name, title: json.title || '', created: json.created, exported: json.exported, state: json.state || {}, workspace: json.workspace || {}, files };
   }
 
   const isProjectFile = (f) => f && /\.slangaudio$/i.test(f.name);

@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.11.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.12.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -113,6 +113,7 @@
       saved.languages = $('languages').value;
       saved.rules = $('lang-rules').value;
       saved.naming = S.naming;
+      saved.library = { folderId: lib.folderId, sort: lib.sort };
       saved.split = {
         thr: $('split-thr').value, gap: $('split-gap').value, min: $('split-min').value, pad: $('split-pad').value,
         max: $('slice-max').value, onOpen: $('slice-on-open').checked,
@@ -190,10 +191,12 @@
     c.projectMarker = marker;
     setSaveStatus('saving');
     try {
-      const p = await SAT.store.createProject({ kind, name, files, state: projectState() });
+      // saved in the "My work" folder that was open on the start screen
+      const p = await SAT.store.createProject({ kind, name, files, state: projectState(), folderId: lib.folderId });
       if (c.projectMarker !== marker) return; // something else was opened meanwhile
       c.projectId = p.id;
       saveProject();
+      showWhere(p.folderId);
     } catch (err) {
       console.warn('could not save project', err);
       if (c.projectMarker !== marker) return;
@@ -225,42 +228,347 @@
   }
   const fmtLength = (sec) => { sec = Math.round(sec || 0); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`; };
 
-  /** The "Continue where you left off" list on the start screen. */
-  async function renderRecent() {
-    let list = [];
-    try { list = await SAT.store.listProjects(); } catch (e) { /* no storage: list stays empty */ }
-    const show = list.length && !$('cut-empty').hidden;
+  // ---------------------------------------------------------------- My work: saved work in folders (inside folders)
+  // The start screen lists saved recordings / folders of clips ("projects", see js/store.js) and library folders.
+  // lib.folderId is the folder being looked at (null = top level); new work is saved in it.
+  const lib = { folderId: null, query: '', sort: 'recent', folders: [], projects: [] };
+  const projectTitle = (p) => p.title || p.name;
+  const folderById = (id) => lib.folders.find((f) => f.id === id) || null;
+  /** [top … folder] — the folder and the folders it is in. */
+  function folderChain(id) {
+    const chain = [];
+    for (let f = folderById(id), guard = 0; f && guard < 100; f = folderById(f.parentId), guard++) chain.unshift(f);
+    return chain;
+  }
+  const folderPathText = (id) => ['My work', ...folderChain(id).map((f) => f.name)].join(' › ');
+  /** Every folder inside `id` (at any depth), plus `id` itself. */
+  function folderAndBelow(id) {
+    const out = new Set([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const f of lib.folders) if (!out.has(f.id) && out.has(f.parentId)) { out.add(f.id); grew = true; }
+    }
+    return out;
+  }
+  function folderCounts(id) {
+    const inside = folderAndBelow(id);
+    return {
+      folders: lib.folders.filter((f) => f.id !== id && inside.has(f.parentId)).length,
+      projects: lib.projects.filter((p) => inside.has(p.folderId)).length,
+    };
+  }
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  const byName = (a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+  async function loadLibrary() {
+    try {
+      [lib.folders, lib.projects] = await Promise.all([SAT.store.listFolders(), SAT.store.listProjects()]);
+    } catch (e) { lib.folders = []; lib.projects = []; } // no storage in this browser
+    if (lib.folderId && !folderById(lib.folderId)) lib.folderId = null;
+  }
+
+  /**
+   * Draw "My work" (kept the old function name: the rest of the app calls renderRecent()).
+   * Reads the library from the database again unless `cached` is set — browsing folders, searching and
+   * sorting only re-draw what is already loaded, so they stay instant with hundreds of recordings.
+   */
+  async function renderRecent(cached) {
+    if (cached !== true) await loadLibrary();
+    else if (lib.folderId && !folderById(lib.folderId)) lib.folderId = null;
+    const show = !$('cut-empty').hidden;
     $('recent').hidden = !show;
     if (!show) return;
-    $('recent-list').innerHTML = list.map((p) => `<li data-project="${esc(p.id)}">
-        <span class="file-icon">${icon(p.kind === 'folder' ? 'folder' : 'file')}</span>
-        <div class="recent-main">
-          <div class="recent-name" title="${esc(p.name)}">${esc(p.name)}</div>
-          <div class="recent-meta">${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtLength(p.duration)} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
-        </div>
-        <button class="btn sm primary" data-resume>Continue</button>
-        <button class="icon-btn" data-export title="Save as a project file, to continue on another device" aria-label="Save ${esc(p.name)} as a project file">${icon('devices')}</button>
-        <button class="icon-btn danger" data-forget title="Delete from this device" aria-label="Delete ${esc(p.name)} from this device">${icon('trash')}</button>
-      </li>`).join('');
-    const u = await SAT.store.usage();
-    $('recent-usage').textContent = u && u.used ? `${fmtBytes(u.used)} used` : '';
-  }
-  $('recent-list').addEventListener('click', async (e) => {
-    const li = e.target.closest('li[data-project]');
-    if (!li) return;
-    const id = li.dataset.project;
-    if (e.target.closest('[data-forget]')) {
-      const name = li.querySelector('.recent-name').textContent;
-      if (!confirm(`Delete “${name}” and its clips from this device? Your original file is not affected.`)) return;
-      await SAT.store.deleteProject(id);
-      renderRecent();
-      toast('Deleted from this device.');
-    } else if (e.target.closest('[data-resume]')) {
-      resumeProject(id);
-    } else if (e.target.closest('[data-export]')) {
-      exportSavedProject(id);
+    const q = lib.query.trim().toLowerCase();
+
+    // the path bar: My work › Animals › Batch 1  (each part can be clicked, and things can be dropped on it)
+    const chain = folderChain(lib.folderId);
+    const crumbs = [{ id: '', name: 'My work' }, ...chain.map((f) => ({ id: f.id, name: f.name }))];
+    $('lib-path').innerHTML = q
+      ? `<button type="button" data-go="${esc(lib.folderId || '')}">${icon('chevron')} Back</button><span class="sep">Search results for “${esc(lib.query.trim())}”</span>`
+      : crumbs.map((c, i) => `${i ? '<span class="sep">›</span>' : ''}<button type="button" data-go="${esc(c.id)}"${i === crumbs.length - 1 ? ' aria-current="page"' : ''}>${esc(c.name)}</button>`).join('');
+    $('lib-path').hidden = !q && !lib.folderId; // at the top level the title already says "My work"
+    $('lib-here').hidden = !!q || !lib.folderId;
+    $('lib-here').textContent = 'Recordings and folders of clips you open now are saved in this folder.';
+
+    let folders, projects;
+    if (q) {
+      folders = lib.folders.filter((f) => f.name.toLowerCase().includes(q));
+      projects = lib.projects.filter((p) => projectTitle(p).toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+    } else {
+      folders = lib.folders.filter((f) => (f.parentId || null) === lib.folderId);
+      projects = lib.projects.filter((p) => (p.folderId || null) === lib.folderId);
     }
+    folders.sort((a, b) => byName(a.name, b.name));
+    if (lib.sort === 'name') projects.sort((a, b) => byName(projectTitle(a), projectTitle(b)));
+    else projects.sort((a, b) => b.updated - a.updated);
+
+    const draggable = window.matchMedia('(pointer: fine)').matches ? ' draggable="true"' : '';
+    const pathLine = (folderId) => (q ? `<div class="recent-path">in ${esc(folderPathText(folderId || null))}</div>` : '');
+    $('recent-list').innerHTML =
+      folders.map((f) => {
+        const n = folderCounts(f.id);
+        const what = [n.folders ? plural(n.folders, 'folder', 'folders') : '', plural(n.projects, 'recording', 'recordings')].filter(Boolean).join(' · ');
+        return `<li class="lib-folder" data-folder="${esc(f.id)}"${draggable}>
+          <span class="file-icon">${icon('folder')}</span>
+          <div class="recent-main"><div class="recent-name">${esc(f.name)}</div><div class="recent-meta">${what}</div>${pathLine(f.parentId)}</div>
+          <button class="icon-btn" data-menu title="More" aria-label="More for folder ${esc(f.name)}">${icon('more')}</button>
+        </li>`;
+      }).join('') +
+      projects.map((p) => `<li data-project="${esc(p.id)}"${draggable}>
+          <span class="file-icon">${icon(p.kind === 'folder' ? 'folder' : 'file')}</span>
+          <div class="recent-main">
+            <div class="recent-name" title="${esc(p.title ? p.title + ' — file: ' + p.name : p.name)}">${esc(projectTitle(p))}</div>
+            <div class="recent-meta">${p.kind === 'folder' ? 'Folder of clips · ' : ''}${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtLength(p.duration)} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
+            ${pathLine(p.folderId)}
+          </div>
+          <button class="btn sm primary" data-resume>Continue</button>
+          <button class="icon-btn" data-menu title="More" aria-label="More for ${esc(projectTitle(p))}">${icon('more')}</button>
+        </li>`).join('');
+
+    const empty = !folders.length && !projects.length;
+    $('lib-empty').hidden = !empty;
+    $('lib-empty').textContent = q ? `Nothing matches “${lib.query.trim()}”.`
+      : lib.folderId ? 'This folder is empty. Open a recording or a folder of clips below — it will be saved here. You can also make folders inside it.'
+      : 'Nothing saved yet. Recordings you open are saved here automatically. Make folders (for example one per topic or batch) to keep them tidy.';
+    if (cached !== true) {
+      const u = await SAT.store.usage();
+      $('recent-usage').textContent = u && u.used ? `${fmtBytes(u.used)} used` : '';
+    }
+  }
+
+  function openLibraryFolder(id) {
+    lib.folderId = id || null;
+    lib.query = '';
+    $('lib-search').value = '';
+    save();
+    renderRecent(true);
+  }
+  $('lib-path').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]');
+    if (b && b.getAttribute('aria-current') !== 'page') openLibraryFolder(b.dataset.go);
   });
+  $('lib-search').addEventListener('input', () => { lib.query = $('lib-search').value; renderRecent(true); });
+  $('lib-sort').addEventListener('change', () => { lib.sort = $('lib-sort').value; save(); renderRecent(true); });
+  $('lib-new-folder').addEventListener('click', async () => {
+    const name = await askName({ title: 'New folder', label: 'Folder name', hint: lib.folderId ? `It will be made inside “${folderById(lib.folderId).name}”.` : 'For example a topic (“Animals and Livestock”) or a batch (“Week 3”).' });
+    if (!name) return;
+    await SAT.store.createFolder(name, lib.folderId);
+    await renderRecent();
+    toast(`Folder “${name}” made.`);
+  });
+
+  $('recent-list').addEventListener('click', async (e) => {
+    const li = e.target.closest('li[data-project], li[data-folder]');
+    if (!li) return;
+    const item = li.dataset.folder ? { type: 'folder', id: li.dataset.folder } : { type: 'project', id: li.dataset.project };
+    if (e.target.closest('[data-menu]')) return openItemMenu(item, e.target.closest('[data-menu]'));
+    if (item.type === 'folder') return openLibraryFolder(item.id);
+    if (e.target.closest('[data-resume]')) return resumeProject(item.id);
+  });
+
+  // ---- the "⋯" menu of a folder or recording
+  function openItemMenu(item, anchor) {
+    const m = $('item-menu');
+    const entries = item.type === 'project'
+      ? [['resume', 'play', 'Continue'], ['rename', 'pencil', 'Rename…'], ['move', 'move', 'Move to folder…'], ['export', 'devices', 'Save project file'], '-', ['delete', 'trash', 'Delete', 'danger']]
+      : [['open', 'folder', 'Open'], ['rename', 'pencil', 'Rename…'], ['move', 'move', 'Move to folder…'], '-', ['delete', 'trash', 'Delete', 'danger']];
+    m.innerHTML = entries.map((x) => x === '-' ? '<hr>' : `<button type="button" role="menuitem" data-act="${x[0]}"${x[3] ? ` class="${x[3]}"` : ''}>${icon(x[1])} ${x[2]}</button>`).join('');
+    m.hidden = false;
+    const r = anchor.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth)) + window.scrollX + 'px';
+    m.style.top = r.bottom + 4 + window.scrollY + 'px';
+    m.onclick = async (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      closeItemMenu();
+      await itemAction(item, b.dataset.act);
+    };
+    const first = m.querySelector('button');
+    if (first) first.focus();
+  }
+  function closeItemMenu() { $('item-menu').hidden = true; }
+  document.addEventListener('click', (e) => {
+    if (!$('item-menu').hidden && !e.target.closest('#item-menu') && !e.target.closest('[data-menu]')) closeItemMenu();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('item-menu').hidden) closeItemMenu(); });
+
+  async function itemAction(item, act) {
+    const isFolder = item.type === 'folder';
+    const thing = isFolder ? folderById(item.id) : lib.projects.find((p) => p.id === item.id);
+    if (!thing) return;
+    const label = isFolder ? thing.name : projectTitle(thing);
+    if (act === 'open') return openLibraryFolder(item.id);
+    if (act === 'resume') return resumeProject(item.id);
+    if (act === 'export') return exportSavedProject(item.id);
+    if (act === 'rename') {
+      const name = await askName(isFolder
+        ? { title: 'Rename folder', label: 'Folder name', value: thing.name }
+        : { title: 'Rename recording', label: 'Name in My work', value: projectTitle(thing), hint: `This only changes how it is listed here — the audio file stays “${thing.name}”. Leave it empty to use the file name again.`, allowEmpty: true });
+      if (name === null) return;
+      if (isFolder) await SAT.store.updateFolder(item.id, { name });
+      else await SAT.store.updateProject(item.id, { title: name === thing.name ? '' : name });
+      await renderRecent();
+      return toast('Renamed.');
+    }
+    if (act === 'move') {
+      const target = await chooseFolder(item, label);
+      if (target === undefined) return;
+      await moveItem(item, target);
+      return;
+    }
+    if (act === 'delete') {
+      if (isFolder) {
+        const n = folderCounts(item.id);
+        const msg = n.folders || n.projects
+          ? `Delete the folder “${label}” and everything in it — ${plural(n.projects, 'recording', 'recordings')}${n.folders ? ' in ' + plural(n.folders + 1, 'folder', 'folders') : ''}?\n\nThe saved work is removed from this device. Your original audio files are not affected. This cannot be undone.`
+          : `Delete the empty folder “${label}”?`;
+        if (!confirm(msg)) return;
+        await SAT.store.deleteFolder(item.id);
+      } else {
+        if (!confirm(`Delete “${label}” and its clips from this device? Your original file is not affected.`)) return;
+        await SAT.store.deleteProject(item.id);
+      }
+      await renderRecent();
+      return toast('Deleted from this device.');
+    }
+  }
+
+  /** Move a recording or folder into folder `target` (null = top level). Folders can't go inside themselves. */
+  async function moveItem(item, target) {
+    if (item.type === 'folder') {
+      if (folderAndBelow(item.id).has(target)) return toast('A folder can’t be moved into itself or into one of its own folders.', 5000);
+      await SAT.store.updateFolder(item.id, { parentId: target });
+    } else {
+      await SAT.store.updateProject(item.id, { folderId: target });
+    }
+    await renderRecent();
+    toast(`Moved to ${folderPathText(target)}.`);
+  }
+
+  // ---- small window asking for a name (new folder, rename)
+  function askName({ title, label, value, hint, allowEmpty }) {
+    return new Promise((resolve) => {
+      const d = $('name-dialog');
+      $('name-title').textContent = title;
+      $('name-label').textContent = label || 'Name';
+      $('name-hint').textContent = hint || '';
+      $('name-input').value = value || '';
+      d.returnValue = '';
+      d.onclose = () => {
+        const v = $('name-input').value.replace(/\s+/g, ' ').trim();
+        if (d.returnValue !== 'ok') return resolve(null);
+        if (!v && !allowEmpty) return resolve(null);
+        resolve(v);
+      };
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+      $('name-input').focus();
+      $('name-input').select();
+    });
+  }
+  $('name-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('name-dialog').close('ok'); } // Enter = Save
+  });
+
+  // ---- "Move to…" window: the folder tree; resolves with the chosen folder id (null = top level), or undefined
+  function chooseFolder(item, label) {
+    return new Promise((resolve) => {
+      const d = $('move-dialog');
+      let chosen; // undefined until something is picked
+      const current = item.type === 'folder' ? (folderById(item.id).parentId || null) : ((lib.projects.find((p) => p.id === item.id) || {}).folderId || null);
+      const blocked = item.type === 'folder' ? folderAndBelow(item.id) : new Set();
+      const draw = () => {
+        const rows = [];
+        const walk = (parentId, depth) => {
+          lib.folders.filter((f) => (f.parentId || null) === parentId).sort((a, b) => byName(a.name, b.name)).forEach((f) => {
+            rows.push({ id: f.id, name: f.name, depth });
+            walk(f.id, depth + 1);
+          });
+        };
+        rows.push({ id: null, name: 'My work (top level)', depth: 0 });
+        walk(null, 1);
+        $('move-title').textContent = `Move “${label}” to…`;
+        $('move-tree').innerHTML = rows.map((r) => {
+          const off = blocked.has(r.id);
+          const here = r.id === current;
+          return `<li><button type="button" role="option" data-target="${r.id || ''}" style="padding-left:${0.6 + r.depth * 1.1}rem" aria-selected="${chosen === r.id}"${off ? ' disabled' : ''}>
+            ${icon('folder')} ${esc(r.name)}${here ? '<span class="note">here now</span>' : off ? '<span class="note">this folder</span>' : ''}</button></li>`;
+        }).join('');
+        $('move-ok').disabled = chosen === undefined || chosen === current;
+      };
+      $('move-tree').onclick = (e) => {
+        const b = e.target.closest('[data-target]');
+        if (!b || b.disabled) return;
+        chosen = b.dataset.target || null;
+        draw();
+      };
+      $('move-new-folder').onclick = async () => {
+        const parent = chosen === undefined ? null : chosen;
+        d.close('new');
+        const name = await askName({ title: 'New folder', label: 'Folder name', hint: `It will be made inside “${folderPathText(parent)}”.` });
+        if (name) {
+          const f = await SAT.store.createFolder(name, parent);
+          await loadLibrary();
+          chosen = f.id;
+        }
+        draw();
+        d.showModal();
+      };
+      d.onclose = () => {
+        if (d.returnValue === 'new') return; // reopened above
+        resolve(d.returnValue === 'ok' ? chosen : undefined);
+      };
+      d.returnValue = '';
+      draw();
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    });
+  }
+
+  // ---- laptop: drag a recording or folder onto a folder (or onto the path bar) to move it
+  const DRAG_TYPE = 'application/x-slang-item';
+  $('recent-list').addEventListener('dragstart', (e) => {
+    const li = e.target.closest('li[data-project], li[data-folder]');
+    if (!li) return;
+    e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(li.dataset.folder ? { type: 'folder', id: li.dataset.folder } : { type: 'project', id: li.dataset.project }));
+    e.dataTransfer.effectAllowed = 'move';
+    li.classList.add('dragging');
+  });
+  $('recent-list').addEventListener('dragend', (e) => {
+    const li = e.target.closest('li');
+    if (li) li.classList.remove('dragging');
+    document.querySelectorAll('.drop-target').forEach((x) => x.classList.remove('drop-target'));
+  });
+  const dropTargetOf = (el) => el.closest('#recent-list li[data-folder], #lib-path [data-go]');
+  $('recent').addEventListener('dragover', (e) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+    const t = dropTargetOf(e.target);
+    document.querySelectorAll('.drop-target').forEach((x) => x !== t && x.classList.remove('drop-target'));
+    if (!t) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    t.classList.add('drop-target');
+  });
+  $('recent').addEventListener('drop', async (e) => {
+    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    document.querySelectorAll('.drop-target').forEach((x) => x.classList.remove('drop-target'));
+    const t = dropTargetOf(e.target);
+    if (!t) return;
+    const item = JSON.parse(e.dataTransfer.getData(DRAG_TYPE));
+    const target = t.dataset.folder || t.dataset.go || null;
+    if (item.type === 'folder' && item.id === target) return;
+    await moveItem(item, target);
+  });
+
+  /** Under the file name in the editor: which folder in "My work" the open work is saved in. */
+  async function showWhere(folderId) {
+    await loadLibrary();
+    const text = folderId ? 'in ' + folderPathText(folderId) : '';
+    $('save-where').textContent = S.cut.batch ? '' : text;
+    $('batch-save-where').textContent = S.cut.batch ? text : '';
+  }
+
   async function resumeProject(id) {
     busy('Opening your saved work…');
     try {
@@ -326,7 +634,7 @@
       await projectWrite; // make sure the latest changes are in
       const p = c.projectId ? await SAT.store.getProject(c.projectId) : null;
       const file = await SAT.projectFile.build({
-        kind: c.batch ? 'folder' : 'recording', name: c.batch ? c.batchName : c.file.name, created: p && p.created,
+        kind: c.batch ? 'folder' : 'recording', name: c.batch ? c.batchName : c.file.name, title: p && p.title, created: p && p.created,
         state: projectState(), workspace: workspaceSnapshot(), files: await currentFiles(), appVersion: APP_VERSION,
       });
       done();
@@ -346,7 +654,7 @@
       const p = await SAT.store.getProject(id);
       const rows = await SAT.store.getFiles(id);
       const file = await SAT.projectFile.build({
-        kind: p.kind, name: p.name, created: p.created, state: p.state, workspace: workspaceSnapshot(),
+        kind: p.kind, name: p.name, title: p.title, created: p.created, state: p.state, workspace: workspaceSnapshot(),
         files: rows.map((r) => ({ name: r.name, path: r.path, blob: r.blob })), appVersion: APP_VERSION,
       });
       done();
@@ -399,7 +707,10 @@
     }
     const bytes = data.files.reduce((sum, f) => sum + f.blob.size, 0);
     const existing = await findProject(data.kind, data.name, bytes);
+    let folderId = lib.folderId, title = data.title || ''; // a new copy goes in the folder that is open
     if (existing) {
+      folderId = existing.folderId || null; // a replaced copy keeps its place and name in My work
+      title = data.title || existing.title || '';
       done();
       const useFile = confirm(`“${data.name}” is already on this device (saved ${fmtAgo(existing.updated)}).\n\nOK — replace it with the work in this project file.\nCancel — keep the version on this device.`);
       if (!useFile) return resumeProject(existing.id);
@@ -408,7 +719,7 @@
     }
     applyWorkspace(data.workspace); // before opening, so the clips get the same names as on the other device
     try {
-      const p = await SAT.store.createProject({ kind: data.kind, name: data.name, files: data.files, state: data.state });
+      const p = await SAT.store.createProject({ kind: data.kind, name: data.name, title, folderId, files: data.files, state: data.state });
       await resumeProject(p.id);
       toast(`Opened “${data.name}” from the project file (${(data.state.segments || []).length} clips). It is saved on this device now too.`, 6000);
     } catch (err) {
@@ -766,9 +1077,11 @@
   $('cut-file').addEventListener('change', onCutFilePicked);
   $('cut-file-2').addEventListener('change', onCutFilePicked);
   const cutTab = $('tab-cut');
-  cutTab.addEventListener('dragover', (e) => { e.preventDefault(); cutTab.classList.add('drop'); });
+  const isLibraryDrag = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('application/x-slang-item');
+  cutTab.addEventListener('dragover', (e) => { if (isLibraryDrag(e)) return; e.preventDefault(); cutTab.classList.add('drop'); });
   cutTab.addEventListener('dragleave', (e) => { if (e.target === cutTab) cutTab.classList.remove('drop'); });
   cutTab.addEventListener('drop', async (e) => {
+    if (isLibraryDrag(e)) return; // moving things inside My work, handled there
     e.preventDefault();
     cutTab.classList.remove('drop');
     const dropped = await droppedFiles(e.dataTransfer);
@@ -800,6 +1113,8 @@
     $('cut-editor').hidden = true;
     $('cut-empty').hidden = false;
     renderSegments();
+    $('save-where').textContent = '';
+    $('batch-save-where').textContent = '';
     projectWrite.then(renderRecent); // after the last save has been written
   }
   $('batch-close').addEventListener('click', closeCut);
@@ -888,6 +1203,7 @@
     if (project) {
       c.projectId = project.id || null;
       setSaveStatus(project.id ? 'saved' : 'off');
+      showWhere(project.folderId);
       toast(`Continuing where you left off: ${clips.length} clips.`);
     } else {
       startProject('folder', label, files.map((f) => ({ blob: f, name: f.name, path: pathOf(f) })));
@@ -970,6 +1286,7 @@
       if (project) {
         c.projectId = project.id || null;
         setSaveStatus(project.id ? 'saved' : 'off');
+        showWhere(project.folderId);
         toast(c.segments.length ? `Continuing where you left off: ${c.segments.length} clips.` : 'Continuing your saved work.');
       } else {
         startProject('recording', f.name, [{ blob: f, name: f.name }]);
@@ -2495,6 +2812,11 @@
   bindSettings();
   $('sentences').value = saved.sentencesText || '';
   Object.assign(S.naming, saved.naming || {});
+  if (saved.library) {
+    lib.folderId = saved.library.folderId || null;
+    lib.sort = saved.library.sort === 'name' ? 'name' : 'recent';
+    $('lib-sort').value = lib.sort;
+  }
   if (saved.airtable) {
     $('at-link').value = saved.airtable.link || '';
     $('at-id-field').value = saved.airtable.idField || 'Sentence_ID';

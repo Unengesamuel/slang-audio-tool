@@ -97,10 +97,29 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 - **Delete** a clip that shouldn't be there. The names (or IDs) of the clips after it shift up by one, so they stay in order.
 - If you type a name yourself, that clip keeps your name even if the sentence list changes.
 
+### Keeping lots of recordings tidy: folders
+
+**My work** on the start screen works like the folders on a computer, and folders can go inside folders as deep as you
+like, e.g. *Animals and Livestock › Batch 1 › Week 3*.
+
+- **New folder** makes a folder inside the folder you are looking at. Tap a folder to open it. The path bar at the
+  top (*My work › Animals and Livestock › Batch 1*) takes you back up.
+- **New work is saved in the folder you have open.** Open the right folder first, then choose the recording (or
+  folder of clips). The editor shows where it is saved, e.g. *in My work › Animals and Livestock › Batch 1*.
+- **⋯** next to a recording or folder:
+  - **Rename…**: give a recording a tidier name (it doesn't change the audio file, and opening the same file again
+    still finds it);
+  - **Move to folder…**: pick a folder from the tree (or make a new one there);
+  - **Delete**: a folder is deleted together with everything inside it, after you confirm.
+- **On a laptop** you can also drag a recording or folder onto another folder (or onto a part of the path bar) to move it.
+- **Search all folders** finds recordings and folders anywhere and shows where each one is. **Most recent / Name A–Z** sorts the list.
+- Each folder shows what is inside it, e.g. *2 folders · 14 recordings*.
+- The app remembers the folder you were in.
+
 ### Moving work to another device (phone ↔ laptop)
 
-1. On the device you are working on, press **Save project file** (next to *Close* above the waveform, or the
-   small device icon next to *Continue* in the start-screen list).
+1. On the device you are working on, press **Save project file** (next to *Close* above the waveform, or
+   **⋯** → **Save project file** in My work).
    This makes one file, e.g. `Business and Trade.slangaudio`. It holds the audio **and** all your work on it: clips,
    names, sentence list, ID sequence and output settings. It is about the size of the recording (20–40 MB for 20 minutes).
 2. Get the file to the other device:
@@ -113,7 +132,8 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 Good to know:
 - The two devices do **not** stay in sync by themselves. Send a new project file each time you switch.
 - If the other device already has an older copy of the same recording, it asks whether to replace it with the
-  work in the file (OK) or keep its own copy (Cancel).
+  work in the file (OK) or keep its own copy (Cancel). A replaced copy keeps its folder and name in My work; a new
+  one goes in the folder you have open.
 - Opening a project file also takes over its sentence list, ID sequence and output settings, so the clips come out
   exactly the same on both devices.
 - Nothing is uploaded by the app. The file only goes where you send it.
@@ -175,12 +195,12 @@ clip list are all visible together.
 You don't need to do anything: **everything is saved on your device automatically** as you work. That includes the
 recording itself, all clips, their names, the zoom and where you were. The editor shows *Saved on this device* next to the time.
 
-- Close the website whenever you like. Next time, the start screen shows **Continue where you left off**. Press
-  **Continue** and you are back where you stopped, without choosing the file again.
-- Opening the same file again also continues the saved work.
+- Close the website whenever you like. Next time, the start screen shows **My work**. Press **Continue** next to a
+  recording and you are back where you stopped, without choosing the file again.
+- Opening the same file again also continues the saved work, wherever it is filed.
 - Folders of clips are saved too.
-- Press the bin icon in the list to delete saved work you no longer need. Your original file is not affected.
-  Recordings take up space on the device (the list shows how much).
+- To delete saved work you no longer need, press **⋯** next to it → **Delete**. Your original file is not affected.
+  Recordings take up space on the device (My work shows how much).
 - Saved work is kept in **this browser on this device**. To continue on another device, use a project file (next section).
 - If the browser cannot keep a copy (for example, the phone is full), the editor says *Not saved on this device*.
   Clip positions are still remembered, and they come back when you open the same file again.

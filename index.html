@@ -50,6 +50,10 @@
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-devices" viewBox="0 0 24 24"><rect x="2.5" y="5" width="13" height="10" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M1.5 18h15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="17.5" y="8" width="5" height="11" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
       <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1" stroke="currentColor" stroke-width="1.8"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18.5" cy="12" r="1.7" fill="currentColor"/></symbol>
+      <symbol id="i-folder-plus" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10.5v5M9.5 13h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="i-move" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8.5 13h7m-2.5-2.5L15.5 13 13 15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     </defs>
   </svg>
@@ -74,15 +78,29 @@
     <!-- ============================== CUT & NAME ============================== -->
     <section id="tab-cut" class="tabpanel active">
 
-      <section id="recent" class="panel recent" hidden aria-labelledby="recent-title">
+      <!-- "My work": saved recordings and folders of clips, organised in folders (inside folders) -->
+      <section id="recent" class="panel recent library" hidden aria-labelledby="recent-title">
         <header class="panel-head">
           <div>
-            <h2 id="recent-title">Continue where you left off</h2>
-            <p class="sub">Your recordings and clips are saved on this device as you work.</p>
+            <h2 id="recent-title">My work</h2>
+            <p class="sub">Everything you open is saved on this device as you work. Use folders to keep it tidy.</p>
           </div>
           <span id="recent-usage" class="count"></span>
         </header>
+        <div class="lib-bar">
+          <nav id="lib-path" class="lib-path" aria-label="Current folder"></nav>
+          <div class="lib-tools">
+            <input id="lib-search" type="search" placeholder="Search all folders" aria-label="Search your saved work" autocomplete="off">
+            <select id="lib-sort" aria-label="Sort recordings">
+              <option value="recent">Most recent</option>
+              <option value="name">Name A–Z</option>
+            </select>
+            <button id="lib-new-folder" class="btn sm" type="button"><svg class="i"><use href="#i-folder-plus"/></svg> New folder</button>
+          </div>
+        </div>
+        <p id="lib-here" class="hint lib-here" hidden></p>
         <ul id="recent-list" class="recent-list"></ul>
+        <p id="lib-empty" class="empty-note" hidden></p>
       </section>
 
       <div id="cut-empty" class="dropzone">
@@ -126,7 +144,7 @@
           <span class="file-icon"><svg class="i"><use href="#i-folder"/></svg></span>
           <div>
             <div id="batch-name" class="file-name">—</div>
-            <div class="meta-line"><span id="batch-info" class="sub">—</span><span id="batch-save-status" class="save-status"></span></div>
+            <div class="meta-line"><span id="batch-info" class="sub">—</span><span id="batch-save-status" class="save-status"></span><span id="batch-save-where" class="save-where"></span></div>
           </div>
         </div>
         <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
@@ -140,7 +158,7 @@
             <span class="file-icon"><svg class="i"><use href="#i-file"/></svg></span>
             <div>
               <div id="cut-file-info" class="file-name">—</div>
-              <div class="meta-line"><span id="time" class="time">0:00.00 / 0:00.00</span><span id="save-status" class="save-status"></span></div>
+              <div class="meta-line"><span id="time" class="time">0:00.00 / 0:00.00</span><span id="save-status" class="save-status"></span><span id="save-where" class="save-where"></span></div>
             </div>
           </div>
           <div class="head-actions">
@@ -490,7 +508,8 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Saving and continuing later</h3>
-        <p>Your work is saved on this device automatically, including the recording itself. Close the site whenever you like; next time press <b>Continue</b> on the start screen. Saved work stays in this browser on this device.</p>
+        <p>Your work is saved on this device automatically, including the recording itself. Close the site whenever you like; next time press <b>Continue</b> in <b>My work</b> on the start screen. Saved work stays in this browser on this device.</p>
+        <p><b>Folders:</b> in My work, press <b>New folder</b> (folders can go inside folders), tap a folder to open it, and use the path bar to go back up. New work is saved in the folder you have open. Use <b>⋯</b> to rename, move or delete a recording or folder; on a laptop you can also drag things onto a folder. <b>Search all folders</b> finds anything.</p>
 
         <h3>Moving work to another device</h3>
         <p>Press <b>Save project file</b> (above the waveform). It makes one file with the audio and all your work. Send it to your other device (<b>Share…</b> on a phone, or download it and use WhatsApp, Drive, email or USB). There, press <b>Open project file</b> on the start screen and continue where you stopped. The devices don't sync by themselves, so send a new file each time you switch.</p>
@@ -668,6 +687,42 @@ tiv: tv, tiv</textarea>
       <footer class="sheet-foot">
         <button id="at-check" class="btn" type="button">Check matches</button>
         <button id="at-upload" class="btn primary" type="button" disabled>Upload</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============================== MY WORK: menu, name, move ============================== -->
+  <div id="item-menu" class="item-menu" role="menu" hidden></div>
+
+  <dialog id="name-dialog" class="sheet small-sheet" aria-labelledby="name-title">
+    <form method="dialog" class="sheet-inner" id="name-form">
+      <header class="sheet-head">
+        <h2 id="name-title">Name</h2>
+        <button class="icon-btn" value="cancel" formnovalidate aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <label><span id="name-label">Name</span><input id="name-input" type="text" maxlength="100" autocomplete="off" spellcheck="false"></label>
+        <p id="name-hint" class="hint"></p>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn ghost" value="cancel" formnovalidate>Cancel</button>
+        <button id="name-ok" class="btn primary" value="ok">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="move-dialog" class="sheet" aria-labelledby="move-title">
+    <form method="dialog" class="sheet-inner">
+      <header class="sheet-head">
+        <h2 id="move-title">Move to…</h2>
+        <button class="icon-btn" value="cancel" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <ul id="move-tree" class="move-tree" role="listbox" aria-label="Folders"></ul>
+      </div>
+      <footer class="sheet-foot">
+        <button id="move-new-folder" class="btn ghost" type="button"><svg class="i"><use href="#i-folder-plus"/></svg> New folder here</button>
+        <button id="move-ok" class="btn primary" value="ok" disabled>Move here</button>
       </footer>
     </form>
   </dialog>

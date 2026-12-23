@@ -3,6 +3,27 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.12.0 — 2026-12-23
+
+### Added
+- **My work** with **folders inside folders** (as deep as you like) to keep lots of recordings tidy:
+  - **New folder**, plus a path bar (*My work › Animals and Livestock › Batch 1*) to go back up.
+  - New work is saved in the folder you have open, and the editor shows where.
+  - A **⋯** menu on every recording and folder: Rename…, Move to folder… (a folder tree, with "New folder here"),
+    Save project file, Delete (a folder is deleted with everything inside it, after confirming).
+  - Laptops: drag recordings or folders onto a folder (or onto the path bar) to move them.
+  - **Search all folders**, sort by **Most recent / Name A–Z**, folder contents counts (*2 folders · 14 recordings*);
+    the open folder is remembered.
+  - Recordings can be renamed in My work without breaking "open the same file again continues it".
+- Project files keep the name given in My work.
+- `tests/library.test.js` (17 checks, including the database upgrade), in `npm test`.
+
+### Changed
+- The device database is now version 2 (adds folders). Saved work from earlier versions is kept and appears at the top level.
+- *Continue where you left off* is now *My work*; Delete and Save project file moved into the ⋯ menu. Long lists
+  scroll inside the panel.
+- Moving between folders and searching re-use what is loaded (fast with hundreds of recordings).
+
 ## 1.11.0 — 2026-11-23
 
 ### Added
