@@ -69,6 +69,35 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
   3. **Check the clips:** the clip list with quality labels (on a laptop it stays on the right side).
   4. **Finish:** **Export clips** or **Send to Airtable**.
 
+## Cutting a recording to match its text (recommended)
+
+If you have the text of the recording (the sentences, with or without their IDs), let the app use it:
+
+1. Open the recording (**Choose recording**).
+2. In step **1 Clip names**, press **Upload text (Word, CSV, TXT)** and pick the file:
+   - **Word (.docx)**: a table (e.g. *Sentence_ID | English*) or one sentence per paragraph. Old `.doc` files must
+     first be saved as `.docx` in Word.
+   - **CSV / TSV**: e.g. *Download CSV* from Airtable.
+   - **TXT**: one sentence per line.
+
+   For a table, the app guesses which column is the **ID**, the **sentence** and (optionally) the **language**, and
+   shows the first rows so you can check. Change a column if needed, then press **Use these columns**. You can also
+   paste instead: one sentence per line, or *ID ⇥ sentence* (copied from Airtable).
+3. In step **2 Cut**, the button now says **Cut to match text**. Press it. The app cuts the recording into exactly one clip per sentence, choosing the pauses that best fit **how long each sentence is**. This gets it right much
+   more often than pauses alone when the speaker pauses briefly between sentences or mid-sentence.
+4. In step **3 Check**, every clip is shown **next to its sentence** (and its ID). Go through them:
+   - press ▶ to listen (or select the clip), compare with the sentence, and fix the edges if needed;
+   - press **Looks right — next clip** (or **Enter** on a laptop) to tick it ✓ and jump to the next one;
+   - clips the app is unsure about are marked **check**. A clip whose length doesn't fit its sentence is labelled
+     **Longer than its text** (probably two sentences, or a late end) or **Shorter than its text** (probably cut too
+     early). Start with those.
+   - The summary shows *12 of 48 checked*. Tap a ✓ again to undo it.
+5. Step **4 Finish**: export or send to Airtable. With IDs, the files are named with them (e.g. `ANI_6051.wav`), and
+   `metadata.csv` has each sentence next to its file.
+
+> The app does not understand the words (speech recognition for Tiv isn't available). It matches by sentence
+> **lengths and pauses**, so listening through the clips (step 3) is still the final check. It just goes much faster.
+
 ## Your first job: cutting a long recording
 
 1. Click the **settings pill** at the top right (it says something like `WAV · 16 kHz · 16-bit`).

@@ -281,6 +281,25 @@ h3.step-title { align-items: center; gap: .5rem; }
 #names-panel, #cut-editor, #cut-batch, .clips-panel, #finish { scroll-margin-top: calc(var(--appbar-h, 64px) + 4.5rem); }
 .sort-naming { display: grid; gap: .6rem; }
 .sort-naming .btn { justify-self: start; }
+.fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.map-title { margin: 0 0 .5rem; font-weight: 600; font-size: .9rem; }
+.csv-preview { margin: .6rem 0 0; font-size: .82rem; color: var(--text-2); display: grid; gap: .2rem; }
+.csv-preview b { color: var(--text); font-weight: 600; }
+/* ---------- clip next to its sentence ---------- */
+.seg-main { flex: 1 1 6rem; min-width: 4.5rem; display: flex; flex-direction: column; overflow: hidden; }
+.seg-main .seg-name { flex: none; min-width: 0; }
+.seg-text { font-size: .8rem; color: var(--text-2); white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
+.list li.sel .seg-text { color: var(--text); }
+.seg-sentence { margin: 0 0 .6rem; padding: .55rem .7rem; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); font-size: .95rem; line-height: 1.45; }
+.seg-sentence .label { display: block; font-size: .74rem; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .15rem; }
+.rev-btn { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--surface); color: transparent; cursor: pointer; }
+.rev-btn .i { width: 14px; height: 14px; }
+.rev-btn:hover { border-color: var(--accent); color: var(--accent); }
+.rev-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.review-row { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: -.2rem 0 .6rem; }
+.review-row .btn { flex: 1 1 auto; }
+.review-row .hint { margin: 0; }
+.list li.reviewed .seg-name { color: var(--text-2); }
 .finish-title { flex: 1 1 100%; margin: 0 0 .2rem; font-size: .86rem; font-weight: 600; display: flex; align-items: center; gap: .5rem; }
 .finish-title .step-num { width: 22px; height: 22px; background: var(--accent-soft); color: var(--accent); border-color: transparent; }
 .clips-foot { flex-wrap: wrap; }
@@ -392,6 +411,7 @@ h3.step-title { align-items: center; gap: .5rem; }
 .quality-summary .q.ok::before { background: var(--ok); }
 .quality-summary .q.warning::before { background: var(--warn); }
 .quality-summary .q.problem::before { background: var(--danger); }
+.quality-summary .q-checked { margin-left: auto; color: var(--text-2); font-weight: 550; }
 .switch.sm { font-size: .84rem; padding: 0; gap: .5rem; }
 .switch.sm span { width: 30px; height: 17px; }
 .switch.sm span::after { width: 13px; height: 13px; }
@@ -582,6 +602,7 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   .slicer-count input { flex: 1; width: auto; min-width: 0; }
   #btn-autoslice { flex: 1 1 100%; }
   .fields.four { grid-template-columns: 1fr 1fr; }
+  .fields.three { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   main { padding: .75rem; }
@@ -615,6 +636,9 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   .step-label { font-size: .8rem; }
   .editor-head, .batch-head { flex-wrap: nowrap; }
   .work-head .file-icon, .batch-head .file-icon { display: none; } /* more room for the name */
+  .clips-panel .panel-head { flex-wrap: wrap; gap: .4rem; }
+  .clips-panel .panel-head .head-side { width: 100%; justify-content: space-between; }
+  .review-row .btn { flex: 1 1 100%; }
   .item-menu .menu-file { padding: .75rem .8rem; font-size: 1rem; }
   .back-btn { padding: .4rem .5rem; }
   /* saved work: name on the first line, buttons underneath on the right */

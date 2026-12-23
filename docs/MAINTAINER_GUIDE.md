@@ -31,6 +31,7 @@ js/denoise.js           Noise reduction (FFT + spectral gating).
 js/store.js             Saved projects and My work folders (IndexedDB): keeps recordings + work so people can continue later.
 js/quality.js           Quality checks: measures each clip and labels problems (distorted, noisy, quiet, …).
 js/projectfile.js       Project files (.slangaudio): move a recording + all work on it to another device.
+js/textfile.js          Reads sentence text from Word (.docx), CSV/TSV or TXT files.
 js/airtable.js          Talks to Airtable: read rows, upload WAVs into an attachment column.
 js/zip.js               Writes ZIP files (no compression). About 90 lines.
 js/csv.js               Reads CSV/TSV (Airtable exports), writes metadata.csv.
@@ -41,7 +42,7 @@ tests/smoke.test.js     End-to-end test in a headless browser.
 docs/                   This guide and the user guide.
 ```
 
-Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → quality → projectfile → app`.
+Scripts load in this order (see the bottom of `index.html`): `zip → csv → denoise → audio → airtable → store → quality → projectfile → textfile → app`.
 Each file adds itself to one global object, `window.SAT` (e.g. `SAT.audio`, `SAT.denoise`), so the others can use it.
 
 ## 3. How it works
@@ -171,6 +172,38 @@ count, 27–38/40. With a wrong count (39 or 42), most of the wrong clips were m
 
 **Detect silence level** (`suggestThreshold`) sets the level 30% of the way from the noise floor (10th percentile of loudness) to the
 speech level (90th percentile).
+
+### 3.3b Text: upload, text-guided cutting, side-by-side review
+
+- **Reading text** (`js/textfile.js`, `SAT.textFile.read(file)`): `.docx` is unzipped with `SAT.zip.readZip(file,
+  { inflate: true })` (deflate via the browser's `DecompressionStream`). `word/document.xml` is parsed with
+  `DOMParser`: the biggest table (plus same-width tables, skipping a repeated header) becomes rows; otherwise every
+  paragraph is a line. CSV/TSV use `SAT.csv.parse`; TXT gives lines. `.doc`/`.xls(x)` get a clear "save as" message.
+- **Column picker** (`#csv-map`, app.js "uploading the text"): guesses the ID column (header like *id/code/number*,
+  or values that `looksLikeId`), the sentence column (header like *sentence/text/english/tiv*, or the longest text) and
+  the language column. It shows a preview and writes lines `ID⇥text[⇥lang]` into `#sentences`.
+- **Sentence list:** `parseSentences()` reads `text`, `text⇥lang`, or `ID⇥text[⇥lang]` (when the first part looks like
+  an ID) into `S.sentences = [{ id, text, lang }]`. In sentence-list mode a clip is named with `id` if there is one
+  (`nameFor`). `metadata.csv`'s `text` column always holds the sentence when there is one.
+- **Text-guided cutting** (`SAT.audio.alignToText(samples, sr, weights, opts)`): speech runs joined only across
+  very short gaps (< 0.12 s); every remaining gap is a possible cut. Dynamic programming picks exactly one clip per
+  sentence, minimising `fitWeight·ln(length/expected)²`, minus `pauseWeight·ln(pause/0.3 s)` at each cut, plus
+  `insideWeight·(pause − 0.45 s)` for long pauses left inside a clip. Expected length = `textWeight(text)` (letters
+  and digits + 4) × speaking rate. The rate is estimated from the recording, then re-estimated from the median of the
+  first result, and solved again. A cut is **unsure** if moving it one pause earlier/later scores almost as well
+  (`sureMargin`, 0.12). Unsure clips and clips with fit < 0.55 or > 1.8 are `weak` → marked *check*.
+  `runAutoSlice()` uses it (`cutToText()`) when there is text and *Expected clips* is empty or equals the number of
+  sentences; the button then reads **Cut to match text**.
+  Measured (`npm run test:slicer`): normal recordings 40/40; hard recordings (short sentence pauses, comma pauses)
+  ~33/40 with the text versus ~14/40 by pauses alone, with most mistakes flagged.
+- **Side by side & review:** list rows show the name plus `.seg-text` (the sentence), and the clip editor shows
+  `#seg-sentence`. `addTextFit()` compares each clip's length with its sentence (median rate) and adds the amber labels
+  *Longer / Shorter than its text*. `seg.reviewed` (✓ in each row, saved with the project), `markCheckedAndNext()`
+  (*Looks right — next clip* / Enter), *n of m checked* in the summary. Step 3 is done when every clip is checked
+  (or, if none are ticked, when there are no red problems).
+- Tests: `tests/text.test.js` builds real `.docx` files (a table, and paragraphs) and a recording with a comma pause
+  and a short sentence pause that pause-only cutting gets wrong, then checks the upload, cutting, IDs, side-by-side
+  display, fit labels, checking and export.
 
 ### 3.4 What is saved, and where
 
@@ -350,7 +383,7 @@ npx playwright install chromium      # once
 npm test
 ```
 
-`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/library.test.js` (folders in My work, including the database upgrade), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
+`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/text.test.js` (text upload, cutting to match the text, review), `tests/library.test.js` (folders in My work, including the database upgrade), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
 undo/redo, split/join, zoom, overview, pinch and one-finger scroll, speed/loop, Original/Cleaned, echo reduction).
 Shared helpers are in `tests/helpers.js`. `SAT.state` exposes the app state to tests (and to the browser console).
 

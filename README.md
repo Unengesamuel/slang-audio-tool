@@ -2,6 +2,7 @@
 
 A web app for preparing **Slanguage** training audio. It runs in the browser on a laptop or phone, and recordings never leave your device.
 
+- **Cut to match the text.** Upload the sentences (Word, CSV or TXT, with IDs); the app cuts one clip per sentence and shows each clip next to its sentence for a quick check.
 - **Cut & name.** Slice a long recording into one clip per sentence with **Auto-slice** (tell it how many sentences to expect), or by hand. Each clip is named after a sentence from Airtable.
 - **Sort & convert.** Turn a batch of mixed files (e.g. English and Tiv) into WAV files, with one folder per language.
 - **Edit comfortably.** Undo/redo, split and join clips, an overview of the whole recording, pinch-zoom on phones, playback speed and loop.

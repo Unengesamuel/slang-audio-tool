@@ -388,8 +388,137 @@
     return { samples: x, sr: outSr };
   }
 
+  // ---------------------------------------------------------------- cutting to match a text
+  /**
+   * How long a sentence should take to say, in arbitrary units: its letters and digits, plus a little for every
+   * sentence (very short sentences still take a moment). Works across scripts (\p{L} = any letter).
+   */
+  function textWeight(text) {
+    const letters = (String(text || '').match(/[\p{L}\p{N}]/gu) || []).length;
+    return Math.max(1, letters) + 4;
+  }
+
+  /**
+   * Cut a recording into exactly weights.length clips, one per sentence, using the text as a guide.
+   *
+   * 1. Find every stretch of speech, joining only very short gaps (inside words): a list of "runs" with the
+   *    gaps between them. Every gap is a place where a cut could go.
+   * 2. Choose which gaps to cut at with dynamic programming, scoring each choice by
+   *      – how well each clip's length matches its sentence's expected length (weight × speaking rate),
+   *      – a reward for cutting at long pauses,
+   *      – a penalty for leaving long pauses inside a clip.
+   *    The speaking rate is estimated from the whole recording, then re-estimated from the first result.
+   * 3. Pad the clips (as Auto-slice does) and report, for each clip, how well its length fits its text.
+   *
+   * Returns { clips: [{ start, end, fit, weak }], thresholdDb } — fit = actual / expected length (1 = perfect),
+   * weak = placed on a short pause or with a poor length fit. Falls back to autoSlice if there is too little speech.
+   */
+  function alignToText(samples, sr, weights, opts) {
+    opts = opts || {};
+    const N = weights.length;
+    const db = frameDb(samples, sr, STEP);
+    const dur = samples.length / sr;
+    const thr = opts.thresholdDb != null ? opts.thresholdDb : suggestThreshold(samples, sr);
+    const runs = speechRuns(db, thr, Math.round(0.12 / STEP), Math.round(0.05 / STEP)).map((r) => r.slice());
+    if (!N) return { clips: [], thresholdDb: thr };
+    if (runs.length < N) {
+      const r = autoSlice(samples, sr, { target: N, minSpeech: 0.3, pad: opts.pad || 0.15 });
+      return { clips: r.clips, thresholdDb: r.thresholdDb, fallback: true };
+    }
+    const R = runs.length;
+    const gapSec = new Float64Array(R); // gapSec[j] = pause after run j
+    for (let j = 0; j < R - 1; j++) gapSec[j] = (runs[j + 1][0] - runs[j][1]) * STEP;
+    // prefix sums of "too long for inside a sentence" pause time, to price long pauses left inside a clip
+    const longInside = new Float64Array(R + 1);
+    for (let j = 0; j < R - 1; j++) longInside[j + 1] = longInside[j] + Math.max(0, gapSec[j] - 0.45);
+    longInside[R] = longInside[R - 1];
+    const totalW = weights.reduce((s, w) => s + w, 0);
+    const speechSec = (runs[R - 1][1] - runs[0][0]) * STEP;
+    // weights of the three scores: length fit, reward for cutting at a long pause, penalty for long pauses inside
+    // (tuned on simulated recordings: tests/slicer-accuracy.test.js has the text-guided measurement)
+    const A = opts.fitWeight != null ? opts.fitWeight : 1.0;
+    const C = opts.pauseWeight != null ? opts.pauseWeight : 0.15;
+    const D = opts.insideWeight != null ? opts.insideWeight : 0.5;
+
+    const solve = (rate) => {
+      const INF = 1e18;
+      let prev = new Float64Array(R).fill(INF); // prev[b] = best cost with the previous sentence ending at run b
+      const back = Array.from({ length: N }, () => new Int32Array(R).fill(-1));
+      let cur;
+      for (let k = 0; k < N; k++) {
+        cur = new Float64Array(R).fill(INF);
+        const expect = weights[k] * rate;
+        for (let b = k; b <= R - (N - k); b++) {
+          // sentence k = runs a..b; a goes back while the clip is not absurdly long
+          for (let a = b; a >= k; a--) {
+            const len = (runs[b][1] - runs[a][0]) * STEP;
+            if (len > expect * 4 + 1) break;
+            if (len < expect * 0.2 - 0.3) continue;
+            const before = k === 0 ? (a === 0 ? 0 : INF) : prev[a - 1];
+            if (before >= INF) continue;
+            const ratio = Math.log((len + 0.15) / (expect + 0.15));
+            let cost = before + A * ratio * ratio + D * (longInside[b] - longInside[a]);
+            if (k > 0) cost -= C * Math.log(Math.max(0.05, Math.min(gapSec[a - 1], 2)) / 0.3); // cut at the pause before run a
+            if (cost < cur[b]) { cur[b] = cost; back[k][b] = a; }
+          }
+        }
+        prev = cur;
+      }
+      if (prev[R - 1] >= INF) return null;
+      const segs = [];
+      for (let k = N - 1, b = R - 1; k >= 0; k--) {
+        const a = back[k][b];
+        segs.unshift([a, b]);
+        b = a - 1;
+      }
+      return segs;
+    };
+
+    // first guess: speaking rate with ~15% of the time being pauses between sentences
+    let rate = (speechSec * 0.85) / totalW;
+    let segs = solve(rate);
+    if (!segs) {
+      const r = autoSlice(samples, sr, { target: N, minSpeech: 0.3, pad: opts.pad || 0.15 });
+      return { clips: r.clips, thresholdDb: r.thresholdDb, fallback: true };
+    }
+    // better guess: the typical (median) rate of the first result, then solve again
+    const rates = segs.map(([a, b], k) => ((runs[b][1] - runs[a][0]) * STEP) / weights[k]).sort((x, y) => x - y);
+    rate = rates[Math.floor(rates.length / 2)] || rate;
+    segs = solve(rate) || segs;
+
+    // How sure is each cut? Try moving it one pause earlier or later: if the two clips around it would score almost
+    // as well, the cut is a guess between neighbouring pauses — mark both clips so they get listened to.
+    const segCost = (k, a, b) => {
+      const len = (runs[b][1] - runs[a][0]) * STEP, expect = weights[k] * rate;
+      const ratio = Math.log((len + 0.15) / (expect + 0.15));
+      return A * ratio * ratio + D * (longInside[b] - longInside[a]);
+    };
+    const cutCost = (a) => -C * Math.log(Math.max(0.05, Math.min(gapSec[a - 1], 2)) / 0.3);
+    const unsure = new Array(N).fill(false);
+    for (let k = 1; k < N; k++) {
+      const [a1, b1] = segs[k - 1], [a2, b2] = segs[k];
+      const here = segCost(k - 1, a1, b1) + segCost(k, a2, b2) + cutCost(a2);
+      let alt = Infinity;
+      if (b1 - 1 >= a1) alt = Math.min(alt, segCost(k - 1, a1, b1 - 1) + segCost(k, a2 - 1, b2) + cutCost(a2 - 1));
+      if (a2 + 1 <= b2) alt = Math.min(alt, segCost(k - 1, a1, b1 + 1) + segCost(k, a2 + 1, b2) + cutCost(a2 + 1));
+      if (alt - here < (opts.sureMargin != null ? opts.sureMargin : 0.12)) unsure[k - 1] = unsure[k] = true;
+    }
+
+    const spans = segs.map(([a, b]) => [runs[a][0], runs[b][1]]);
+    extendEdges(db, spans, thr);
+    const clips = runsToClips(spans, dur, opts.pad != null ? opts.pad : 0.15);
+    segs.forEach(([a], k) => {
+      const len = (spans[k][1] - spans[k][0]) * STEP;
+      const fit = len / (weights[k] * rate);
+      clips[k].fit = fit;
+      clips[k].unsure = unsure[k];
+      clips[k].weak = unsure[k] || fit > 1.8 || fit < 0.55;
+    });
+    return { clips, thresholdDb: thr, rate };
+  }
+
   SAT.audio = {
-    decodeFile, toBuffer, resample, encodeWav, frameDb, suggestThreshold,
+    decodeFile, toBuffer, resample, encodeWav, frameDb, suggestThreshold, textWeight, alignToText,
     autoSplit, autoSlice, highpass, trimSilence, normalize, fade, process, render,
   };
 })();

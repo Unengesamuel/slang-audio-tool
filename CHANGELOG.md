@@ -3,6 +3,23 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.14.0 — 2026-12-23
+
+### Added
+- **Upload the text** of a recording in step 1: **Word (.docx)** tables or paragraphs, **CSV/TSV** (e.g. an Airtable
+  export) or **TXT**. A column picker guesses the **ID**, **sentence** and **language** columns and shows a preview.
+  With IDs, clips are named with them. Pasting *ID ⇥ sentence* works too.
+- **Cut to match text:** with text loaded, Auto-slice cuts exactly one clip per sentence, using each sentence's
+  length to pick the right pauses (`SAT.audio.alignToText`). On hard simulated recordings (short pauses between
+  sentences, comma pauses) it got ~33/40 right versus ~14/40 by pauses alone, and the same 40/40 on normal ones.
+  Uncertain cuts are marked *check*.
+- **Side-by-side review:** each clip is listed with its ID **and sentence**; the clip editor shows the sentence;
+  labels *Longer than its text* / *Shorter than its text*; a ✓ per clip, **Looks right — next clip** (Enter), and
+  *n of m checked*. Step 3 is done when all clips are checked.
+- `metadata.csv` always has the sentence next to each file when there is text.
+- `js/textfile.js`, a deflate-capable ZIP reader, `tests/text.test.js` (22 checks, with real Word files), and text-guided
+  cases in `npm run test:slicer`.
+
 ## 1.13.0 — 2026-12-23
 
 ### Changed — a friendlier, arranged interface

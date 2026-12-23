@@ -1,0 +1,169 @@
+/*
+ * Text: upload the sentences (Word table / text lines), cut the recording to match them, review side by side.
+ *   (part of `npm test`)
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
+const { chromium } = require('playwright');
+const { serveApp, writeWav, checker, zipNames } = require('./helpers');
+
+const check = checker();
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'slang-audio-text-'));
+
+// ---------- the text: three sentences of different lengths ----------
+const sentences = [
+  ['ANI_6051', 'Good morning to you all, my friends'], // long, with a comma pause in the recording
+  ['ANI_6052', 'Thank you'],                           // short
+  ['ANI_6053', 'How are you today'],                    // medium — follows sentence 2 after only a short pause
+];
+// ---------- the recording: lengths follow the text (0.08 s per letter-ish), with two traps ----------
+//   sentence 1: 0.50–1.50 speech, 1.50–2.00 comma pause (0.5 s), 2.00–3.06 speech
+//   pause 0.9 s
+//   sentence 2: 3.96–4.92
+//   pause only 0.3 s  (shorter than the comma pause!)
+//   sentence 3: 5.22–6.66
+const truth = [[0.5, 3.06], [3.96, 4.92], [5.22, 6.66]];
+const speech = (t) => (t > 0.5 && t < 1.5) || (t > 2.0 && t < 3.06) || (t > 3.96 && t < 4.92) || (t > 5.22 && t < 6.66);
+const rec = path.join(TMP, 'greetings.wav');
+writeWav(rec, 7.5, 16000, speech);
+
+// ---------- a real Word file (.docx = a ZIP of XML, compressed) with a table: ID | English ----------
+function crc32(buf) {
+  let c, crc = 0xffffffff;
+  for (let n = 0; n < buf.length; n++) { c = (crc ^ buf[n]) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+function zipDeflated(files) {
+  const parts = [], central = []; let offset = 0;
+  for (const [name, text] of files) {
+    const data = Buffer.from(text, 'utf8'), comp = zlib.deflateRawSync(data), nm = Buffer.from(name);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(8, 8);
+    h.writeUInt32LE(crc32(data), 14); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nm.length, 26);
+    parts.push(h, nm, comp);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(8, 10);
+    c.writeUInt32LE(crc32(data), 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(offset, 42);
+    central.push(c, nm);
+    offset += 30 + nm.length + comp.length;
+  }
+  const cd = Buffer.concat(central), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, e]);
+}
+const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+const cell = (t) => `<w:tc><w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p></w:tc>`;
+const row = (cells) => `<w:tr>${cells.map(cell).join('')}</w:tr>`;
+const docXml = (body) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body}</w:body></w:document>`;
+const docx = (body) => zipDeflated([
+  ['[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'],
+  ['word/document.xml', docXml(body)],
+]);
+const tableDocx = path.join(TMP, 'Table 1-Greetings.docx');
+fs.writeFileSync(tableDocx, docx(`<w:p><w:r><w:t>Table 1 — Greetings</w:t></w:r></w:p><w:tbl>${row(['Sentence_ID', 'English'])}${sentences.map(row).join('')}</w:tbl>`));
+const paraDocx = path.join(TMP, 'paragraphs.docx');
+fs.writeFileSync(paraDocx, docx(sentences.map(([, t]) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join('')));
+const txt = path.join(TMP, 'sentences.txt');
+fs.writeFileSync(txt, sentences.map(([, t]) => t).join('\n') + '\n');
+const oldDoc = path.join(TMP, 'old.doc');
+fs.writeFileSync(oldDoc, 'not really');
+
+(async () => {
+  const { server, url } = await serveApp();
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  const idle = () => page.waitForFunction(() => document.getElementById('overlay').hidden);
+  const toastText = () => page.textContent('#toast');
+  try {
+    await page.goto(url);
+    await page.setInputFiles('#cut-file', rec);
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await idle();
+
+    // ---------- upload the Word table ----------
+    await page.setInputFiles('#csv-file', tableDocx);
+    await page.waitForSelector('#csv-map:not([hidden])');
+    check('Word table: the ID column is recognised', (await page.$eval('#csv-id-col', (s) => s.selectedOptions[0].textContent)) === 'Sentence_ID');
+    check('Word table: the sentence column is recognised', (await page.$eval('#csv-name-col', (s) => s.selectedOptions[0].textContent)) === 'English');
+    const preview = await page.textContent('#csv-preview');
+    check('a preview shows the first rows', /ANI_6051 · Good morning to you all, my friends/.test(preview), preview);
+    await page.click('#csv-apply');
+    const names = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
+    check('the sentences are loaded (step 1 summary)', /3 sentences/.test(await page.textContent('#sentence-count')));
+
+    // ---------- cut to match the text ----------
+    check('Auto-slice becomes "Cut to match text"', /Cut to match text/.test(await page.textContent('#btn-autoslice')));
+    await page.click('#btn-autoslice');
+    await idle();
+    const clips = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end, s.name]));
+    const okCut = clips.length === 3 && clips.every(([a, b], i) => a <= truth[i][0] + 0.02 && b >= truth[i][1] - 0.02 && (i === 0 || a > truth[i - 1][1]) && (i === 2 || b < truth[i + 1][0]));
+    check('the cuts match the sentences (despite the comma pause and the short pause)', okCut, JSON.stringify(clips.map(([a, b]) => [a.toFixed(2), b.toFixed(2)])));
+    const countOnly = await page.evaluate(() => {
+      const c = SAT.state.cut;
+      return SAT.audio.autoSlice(c.samples, c.sr, { target: 3, minSpeech: 0.3, pad: 0.15, minSilence: 0.6 }).clips.map((x) => [x.start, x.end]);
+    });
+    const countRight = countOnly.filter(([a, b], i) => a <= truth[i][0] + 0.02 && b >= truth[i][1] - 0.02 && (i === 2 || b < truth[i + 1][0])).length;
+    check('(cutting by pauses alone gets this recording wrong — so the text really helped)', countRight < 3, `${countRight}/3 right without the text`);
+    check('clips are named with the IDs from the text', clips.map((c) => c[2]).join() === 'ANI_6051,ANI_6052,ANI_6053', clips.map((c) => c[2]).join());
+
+    // ---------- side by side ----------
+    const rows = await page.$$eval('#seg-list li[data-i]', (els) => els.map((e) => e.querySelector('.seg-name').textContent + ' | ' + (e.querySelector('.seg-text') || { textContent: '' }).textContent));
+    check('each clip is listed next to its sentence', rows.join(' / ') === 'ANI_6051 | Good morning to you all, my friends / ANI_6052 | Thank you / ANI_6053 | How are you today', rows.join(' / '));
+    await page.click('#seg-list li[data-i="1"] .seg-name');
+    const sent = await page.textContent('#seg-sentence');
+    check('the selected clip shows its sentence', /Sentence 2 · ANI_6052/.test(sent) && /Thank you/.test(sent), sent);
+
+    // ---------- a clip that does not fit its text ----------
+    await page.click('#names-toggle').catch(() => {}); // open step 1 if folded
+    if (await page.isHidden('#sentences')) await page.click('#names-toggle');
+    await page.fill('#sentences', 'ANI_6051\tGood morning to you all, my friends\nANI_6052\tThank you\nANI_6053\tHow are you today, and how is your family, and how are the children at school this week');
+    const tag3 = await page.$eval('#seg-list li[data-i="2"]', (e) => e.textContent);
+    check('a clip much shorter than its sentence is labelled', /Shorter than its text/.test(tag3), tag3.replace(/\s+/g, ' '));
+    await page.fill('#sentences', 'ANI_6051\tGood morning to you all, my friends\nANI_6052\tThank you\nANI_6053\tHow are you today');
+
+    // ---------- go through and mark clips as checked ----------
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.click('#seg-ok');
+    check('"Looks right — next clip" marks it checked and moves on', (await page.evaluate(() => [SAT.state.cut.segments[0].reviewed, SAT.state.cut.selected])).join() === 'true,1');
+    await page.focus('#seg-list');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /All 3 clips are checked/.test(document.getElementById('toast').textContent));
+    check('Enter does the same; at the end it says all clips are checked', true);
+    check('the checked count shows in the summary', /3 of 3 checked/.test(await page.textContent('#quality-summary')));
+    check('step 3 "Check" is done', await page.$eval('#steps [data-step="check"]', (b) => b.classList.contains('done')));
+    await page.click('#seg-list li[data-i="2"] [data-review]');
+    check('a checked mark can be taken back', (await page.evaluate(() => SAT.state.cut.segments[2].reviewed)) === false);
+
+    // ---------- export: the sentence goes in metadata.csv ----------
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export-cut')]);
+    const zipPath = path.join(TMP, 'out.zip');
+    await dl.saveAs(zipPath);
+    const zipText = fs.readFileSync(zipPath, 'utf8');
+    check('export: files are named with the IDs', zipNames(zipPath).filter((n) => n.endsWith('.wav')).join() === 'tiv/ANI_6051.wav,tiv/ANI_6052.wav,tiv/ANI_6053.wav');
+    check('export: metadata.csv has each sentence next to its file', /tiv\/ANI_6052\.wav,Thank you,tiv/.test(zipText));
+
+    // ---------- other text files ----------
+    await page.setInputFiles('#csv-file', paraDocx);
+    await page.waitForFunction(() => /Loaded 3 sentences/.test(document.getElementById('toast').textContent));
+    check('a Word document with one sentence per paragraph works', (await page.inputValue('#sentences')).split('\n')[1] === 'Thank you');
+    await page.setInputFiles('#csv-file', txt);
+    await page.waitForFunction(() => /Loaded 3 sentences from sentences\.txt/.test(document.getElementById('toast').textContent));
+    check('a plain text file (one sentence per line) works', true);
+    await page.setInputFiles('#csv-file', oldDoc);
+    await page.waitForFunction(() => /Old Word files/.test(document.getElementById('toast').textContent));
+    check('an old .doc file gets a clear message', /save it as \.docx/.test(await toastText()));
+
+    check('no JavaScript errors', errors.length === 0, errors.join(' | '));
+  } catch (e) {
+    check('test ran to the end', false, e.message.split('\n').slice(0, 6).join(' / '));
+  } finally {
+    await browser.close();
+    server.close();
+    fs.rmSync(TMP, { recursive: true, force: true });
+  }
+  process.exit(check.report());
+})();

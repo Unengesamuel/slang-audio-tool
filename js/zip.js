@@ -81,7 +81,8 @@
    * slices of the original blob, so even large archives are not copied into memory.
    * Throws a readable error for files that are not ZIPs or that another program has re-compressed.
    */
-  async function readZip(blob) {
+  async function readZip(blob, opts) {
+    const inflate = opts && opts.inflate; // also read compressed (deflated) files, e.g. Word documents
     const tailLen = Math.min(blob.size, 66 * 1024); // the end record is within the last 64 KB (+ comment)
     const tail = new DataView(await blob.slice(blob.size - tailLen).arrayBuffer());
     let end = -1;
@@ -103,13 +104,20 @@
       const path = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nameLen));
       p += 46 + nameLen + extraLen + commentLen;
       if (path.endsWith('/')) continue; // folder entry
-      if (method !== 0) throw new Error('This project file was re-packed by another program, so it cannot be opened. Send the original file again.');
+      if (method !== 0 && !(inflate && method === 8)) throw new Error('This project file was re-packed by another program, so it cannot be opened. Send the original file again.');
       const local = new DataView(await blob.slice(offset, offset + 30).arrayBuffer());
       if (local.getUint32(0, true) !== 0x04034b50) throw new Error('The project file is damaged.');
       const start = offset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
-      entries.push({ path, blob: blob.slice(start, start + size) });
+      const data = blob.slice(start, start + size);
+      entries.push({ path, blob: method === 8 ? await inflateBlob(data) : data });
     }
     return entries;
+  }
+
+  /** Decompress a "deflate" stream with the browser's built-in DecompressionStream. */
+  async function inflateBlob(blob) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('This browser is too old to open this file. Please update it, or save the text as CSV or TXT.');
+    return new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
   }
 
   SAT.zip = { makeZip, readZip, crc32 };

@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.13.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.14.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -145,6 +145,7 @@
   const serializeSeg = (s) => ({
     start: s.start, end: s.end, forced: !!s.forced, name: s.name, lang: s.lang,
     customName: !!s.customName, customLang: !!s.customLang, folderLang: s.folderLang || '', source: s.source || '', fileIndex: s.fileIndex,
+    reviewed: !!s.reviewed,
   });
   function projectState() {
     const c = S.cut;
@@ -938,49 +939,98 @@
       .map((l) => l.replace(/\s+$/, ''))
       .filter((l) => l.trim() !== '')
       .map((l) => {
-        const parts = l.split('\t');
-        return { text: parts[0].trim(), lang: (parts[1] || '').trim() };
+        // "text", "text<TAB>language", or — when the first part looks like an ID (ANI_6051) — "ID<TAB>text[<TAB>language]"
+        const parts = l.split('\t').map((x) => x.trim());
+        if (parts.length >= 2 && looksLikeId(parts[0]) && parts[1] && !looksLikeId(parts[1])) {
+          return { id: parts[0], text: parts[1], lang: parts[2] || '' };
+        }
+        return { id: '', text: parts[0], lang: parts[1] || '' };
       });
     syncAuto();
     renderNaming();
     refreshLangList();
   }
 
+  // ---- uploading the text: Word (.docx), CSV / TSV or TXT (js/textfile.js)
   let csvRows = null;
   $('csv-file').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
     if (!f) return;
-    csvRows = SAT.csv.parse(await f.text());
+    busy('Reading ' + f.name + '…');
+    let data;
+    try { data = await SAT.textFile.read(f); } catch (err) { done(); return toast(err.message, 8000); }
+    done();
+    if (data.kind === 'lines') {
+      if (!data.lines.length) return toast('That file has no text in it.');
+      $('sentences').value = data.lines.map((l) => l.replace(/\t+/g, ' ')).join('\n');
+      $('csv-map').hidden = true;
+      parseSentences(); renderSegments(); save();
+      return toast(`Loaded ${S.sentences.length} sentences from ${f.name}.`);
+    }
+    csvRows = data.rows;
     if (!csvRows.length) return toast('That file looks empty.');
     const header = csvRows[0];
-    const opts = header.map((h, i) => `<option value="${i}">${esc(h || 'Column ' + (i + 1))}</option>`).join('');
+    const width = Math.max(...csvRows.map((r) => r.length));
+    const col = (i) => esc(header[i] || 'Column ' + (i + 1));
+    const opts = Array.from({ length: width }, (_, i) => `<option value="${i}">${col(i)}</option>`).join('');
+    $('csv-id-col').innerHTML = '<option value="-1">(no IDs)</option>' + opts;
     $('csv-name-col').innerHTML = opts;
     $('csv-lang-col').innerHTML = '<option value="-1">(none — use default)</option>' + opts;
-    const guess = (re) => header.findIndex((h) => re.test(h));
-    const n = guess(/sentence|text|phrase|name|english|transcript/i);
-    const l = guess(/^lang|language/i);
-    $('csv-name-col').value = n >= 0 ? n : 0;
-    $('csv-lang-col').value = l >= 0 ? l : -1;
+    // guess the columns: by their heading, else by what is in them
+    const body = csvRows.slice(1);
+    const share = (i, test) => body.filter((r) => test((r[i] || '').trim())).length / Math.max(1, body.length);
+    const byHead = (re) => header.findIndex((h) => re.test(h || ''));
+    let idCol = byHead(/(^|_|\b)(id|code|no\.?|number)\b/i);
+    if (idCol < 0) idCol = Array.from({ length: width }, (_, i) => i).find((i) => share(i, looksLikeId) > 0.6) ?? -1;
+    let textCol = byHead(/sentence|text|phrase|transcript|english|tiv|translation/i);
+    if (textCol < 0 || textCol === idCol) {
+      const avg = (i) => body.reduce((s, r) => s + (r[i] || '').length, 0) / Math.max(1, body.length);
+      textCol = Array.from({ length: width }, (_, i) => i).filter((i) => i !== idCol).sort((a, b) => avg(b) - avg(a))[0] ?? 0;
+    }
+    const langCol = byHead(/^lang|language/i);
+    $('csv-id-col').value = idCol;
+    $('csv-name-col').value = textCol;
+    $('csv-lang-col').value = langCol >= 0 ? langCol : -1;
+    $('csv-header').checked = !looksLikeId((header[idCol] || '').trim()); // a first row that is data has an ID in it
+    renderCsvPreview();
     $('csv-map').hidden = false;
+    $('csv-map').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
+  /** The table as sentence lines: "ID<TAB>text[<TAB>language]" or "text[<TAB>language]". */
+  function csvLines() {
+    const ic = +$('csv-id-col').value, nc = +$('csv-name-col').value, lc = +$('csv-lang-col').value;
+    const clean = (v) => (v || '').replace(/[\t\r\n]+/g, ' ').trim();
+    const rows = $('csv-header').checked ? csvRows.slice(1) : csvRows;
+    return rows.map((r) => {
+      const id = ic >= 0 ? clean(r[ic]) : '', t = clean(r[nc]), l = lc >= 0 ? clean(r[lc]) : '';
+      if (!t) return '';
+      return (id ? id + '\t' : '') + t + (l ? '\t' + l : '');
+    }).filter(Boolean);
+  }
+  function renderCsvPreview() {
+    const lines = csvLines();
+    $('csv-preview').innerHTML = lines.slice(0, 3).map((l, i) => {
+      const p = l.split('\t');
+      const id = +$('csv-id-col').value >= 0 ? p.shift() : '';
+      return `<div>${i + 1}. ${id ? `<b>${esc(id)}</b> · ` : ''}${esc(p[0] || '')}${p[1] ? ` <span class="muted">(${esc(p[1])})</span>` : ''}</div>`;
+    }).join('') + (lines.length > 3 ? `<div>… ${lines.length} sentences in all</div>` : '');
+  }
+  ['csv-id-col', 'csv-name-col', 'csv-lang-col', 'csv-header'].forEach((id) => $(id).addEventListener('change', renderCsvPreview));
+  $('csv-cancel').addEventListener('click', () => ($('csv-map').hidden = true));
   $('csv-apply').addEventListener('click', () => {
     if (!csvRows) return;
-    const nc = +$('csv-name-col').value;
-    const lc = +$('csv-lang-col').value;
-    const rows = $('csv-header').checked ? csvRows.slice(1) : csvRows;
-    $('sentences').value = rows
-      .map((r) => {
-        const t = (r[nc] || '').replace(/[\t\r\n]+/g, ' ').trim();
-        const l = lc >= 0 ? (r[lc] || '').trim() : '';
-        return l ? t + '\t' + l : t;
-      })
-      .filter((x) => x.trim())
-      .join('\n');
+    const lines = csvLines();
+    $('sentences').value = lines.join('\n');
     $('csv-map').hidden = true;
-    parseSentences();
-    save();
-    toast('Loaded ' + S.sentences.length + ' sentences.');
+    // with IDs, clips are named after them (the sentence list mode does that)
+    if (+$('csv-id-col').value >= 0 && S.naming.mode !== 'sentences') {
+      S.naming.mode = 'sentences';
+      document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === 'sentences'));
+    }
+    parseSentences(); renderSegments(); save();
+    const ids = S.sentences.filter((x) => x.id).length;
+    toast(`Loaded ${S.sentences.length} sentences${ids ? ` with IDs (${S.sentences[0].id}…)` : ''}.`);
   });
   $('sentences').addEventListener('input', () => { parseSentences(); renderSegments(); save(); });
   $('default-lang').addEventListener('input', () => { syncAuto(); renderSegments(); refreshLangList(); save(); });
@@ -1014,6 +1064,7 @@
    */
   function nameFor(i, source) {
     if (S.naming.mode === 'sequence') return seqId(i);
+    if (S.naming.mode === 'sentences' && S.sentences[i] && S.sentences[i].id) return S.sentences[i].id; // IDs from the text
     if (S.naming.mode === 'files') {
       const src = source !== undefined ? source : S.cut.segments[i] && S.cut.segments[i].source;
       return baseName(src);
@@ -1184,7 +1235,7 @@
       // put back the saved order, names and languages; clips removed earlier stay removed
       const byIndex = new Map(segs.map((s) => [s.fileIndex, s]));
       clips = project.state.segments.map((ss) => byIndex.has(ss.fileIndex) ? Object.assign(byIndex.get(ss.fileIndex), {
-        name: ss.name, lang: ss.lang, customName: ss.customName, customLang: ss.customLang, forced: false,
+        name: ss.name, lang: ss.lang, customName: ss.customName, customLang: ss.customLang, forced: false, reviewed: !!ss.reviewed,
       }) : null).filter(Boolean);
     }
     Object.assign(c, {
@@ -1396,6 +1447,51 @@
     `<span class="qtag ${q.level}" title="${esc(q.issues.map((i) => i.label).join(', '))}">${esc(q.issues[0].label)}${q.issues.length > 1 ? ' +' + (q.issues.length - 1) : ''}</span>`;
   const needsAttention = (i) => S.cut.segments[i] && S.cut.segments[i]._q && S.cut.segments[i]._q.level !== 'ok';
 
+  /** The sentence of clip i from the uploaded / pasted text ('' if none). */
+  const sentenceText = (i) => (S.sentences[i] ? S.sentences[i].text : '');
+
+  /**
+   * Compare each clip's length with its sentence: the typical speaking rate (median of length ÷ text weight) times the
+   * sentence's weight is what its length should be. Far longer → probably two sentences or a late cut; far shorter →
+   * probably cut too early. Adds an amber label to the clip's quality result.
+   */
+  function addTextFit() {
+    const c = S.cut;
+    if (c.batch || !S.sentences.length || !c.segments.length) return;
+    const n = Math.min(c.segments.length, S.sentences.length);
+    const rate = [];
+    for (let i = 0; i < n; i++) rate.push((c.segments[i].end - c.segments[i].start) / SAT.audio.textWeight(S.sentences[i].text));
+    const typical = SAT.quality.median(rate);
+    if (!typical) return;
+    for (let i = 0; i < n; i++) {
+      const s = c.segments[i], fit = rate[i] / typical;
+      s.fit = fit;
+      const q = s._q;
+      if (fit > 1.8) q.issues.push({ code: 'text-long', level: 'warning', label: 'Longer than its text', advice: 'This clip is much longer than its sentence suggests — it may hold two sentences, or end too late. Listen; use Split or move the end.' });
+      else if (fit < 0.55) q.issues.push({ code: 'text-short', level: 'warning', label: 'Shorter than its text', advice: 'This clip is much shorter than its sentence suggests — it may be cut too early, or hold only part of the sentence. Listen; use Join next or move the edges.' });
+      else continue;
+      if (q.level === 'ok') q.level = 'warning';
+    }
+  }
+
+  /** "Looks right — next clip": mark the selected clip as checked, then select and play the next unchecked one. */
+  function markCheckedAndNext() {
+    const c = S.cut;
+    const seg = c.segments[c.selected];
+    if (!seg) return;
+    seg.reviewed = true;
+    let next = -1;
+    for (let k = 1; k <= c.segments.length; k++) {
+      const j = (c.selected + k) % c.segments.length;
+      if (!c.segments[j].reviewed) { next = j; break; }
+    }
+    save();
+    if (next < 0) { renderSegments(); return toast(`All ${c.segments.length} clips are checked. Go to step 4 to export or send them.`, 6000); }
+    selectSegment(next, true);
+    playSegment(next, true);
+  }
+  $('seg-ok').addEventListener('click', markCheckedAndNext);
+
   function renderQuality() {
     const segs = S.cut.segments;
     const counts = { ok: 0, warning: 0, problem: 0 };
@@ -1404,7 +1500,8 @@
     $('quality-summary').innerHTML =
       `<span class="q ok">${counts.ok} good</span>` +
       (counts.warning ? `<span class="q warning">${counts.warning} to check</span>` : '') +
-      (counts.problem ? `<span class="q problem">${counts.problem} problem${counts.problem === 1 ? '' : 's'}</span>` : '');
+      (counts.problem ? `<span class="q problem">${counts.problem} problem${counts.problem === 1 ? '' : 's'}</span>` : '') +
+      `<span class="q-checked">${segs.filter((s) => s.reviewed).length} of ${segs.length} checked</span>`;
     $('seg-list').classList.toggle('only-attention', $('quality-filter').checked);
     // the selected clip: what was found, and what to do about it
     const seg = segs[S.cut.selected];
@@ -1434,16 +1531,18 @@
     $('seg-empty').hidden = n > 0;
     const typical = typicalLength(c.segments);
     c.segments.forEach((s) => (s._q = qualityOf(s, typical)));
+    addTextFit(); // "longer / shorter than its text" (when there is text)
     list.innerHTML = c.segments
       .map((s, i) => {
-        return `<li class="${i === c.selected ? 'sel' : ''} q-${s._q.level}" data-i="${i}">
+        return `<li class="${i === c.selected ? 'sel' : ''} q-${s._q.level}${s.reviewed ? ' reviewed' : ''}" data-i="${i}">
           <button class="play-sm" data-play-seg="${i}" aria-label="Play clip ${i + 1}">${icon('play')}</button>
-          <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
+          <span class="seg-main"><span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>${(() => { const t = sentenceText(i); return t && t !== s.name ? `<span class="seg-text">${esc(t)}</span>` : ''; })()}</span>
           ${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}
           ${qualityTag(s._q)}
           ${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}
           ${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}
           <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
+          <button class="rev-btn" data-review="${i}" aria-pressed="${!!s.reviewed}" title="${s.reviewed ? 'Checked — click to undo' : 'Mark as checked'}" aria-label="Clip ${i + 1} checked">${icon('check')}</button>
         </li>`;
       })
       .join('');
@@ -1451,6 +1550,7 @@
 
     const seg = c.segments[c.selected];
     $('seg-panel').hidden = !seg;
+    $('review-row').hidden = !seg;
     if (seg) {
       $('seg-title').textContent = 'Clip ' + (c.selected + 1);
       if (document.activeElement !== $('seg-name')) $('seg-name').value = seg.name;
@@ -1458,6 +1558,9 @@
       if (document.activeElement !== $('seg-start')) $('seg-start').value = seg.start.toFixed(2);
       if (document.activeElement !== $('seg-end')) $('seg-end').value = seg.end.toFixed(2);
       $('seg-edges').hidden = !!seg.buffer; // a whole file has no start/end to adjust
+      const text = sentenceText(c.selected);
+      $('seg-sentence').hidden = !text;
+      $('seg-sentence').innerHTML = text ? `<span class="label">Sentence ${c.selected + 1}${S.sentences[c.selected] && S.sentences[c.selected].id ? ' · ' + esc(S.sentences[c.selected].id) : ''}</span>${esc(text)}` : '';
       $('seg-source').hidden = !seg.source;
       $('seg-source').textContent = seg.source ? 'Original file: ' + seg.source : '';
     }
@@ -1479,6 +1582,12 @@
   }
 
   $('seg-list').addEventListener('click', (e) => {
+    const rev = e.target.closest('[data-review]');
+    if (rev) {
+      const seg = S.cut.segments[+rev.dataset.review];
+      if (seg) { seg.reviewed = !seg.reviewed; renderSegments(); save(); }
+      return;
+    }
     const playBtn = e.target.closest('[data-play-seg]');
     const li = e.target.closest('li[data-i]');
     if (!li) return;
@@ -1833,16 +1942,20 @@
   function sliceTarget() {
     const typed = parseInt($('slice-target').value, 10);
     if (typed > 0) return typed;
-    return S.naming.mode === 'sentences' ? S.sentences.length : 0;
+    return S.sentences.length; // the text's sentences (0 = no text: let the slicer decide)
   }
+  /** Cut to match the text? Only when there is text and the expected number is the number of sentences. */
+  const cutToText = () => S.sentences.length > 0 && sliceTarget() === S.sentences.length && !S.cut.batch;
   function renderSliceHint() {
-    const fromList = S.naming.mode === 'sentences' && S.sentences.length;
-    $('slice-target').placeholder = fromList ? String(S.sentences.length) : 'Any';
-    $('slice-target-hint').innerHTML = parseInt($('slice-target').value, 10) > 0
-      ? 'The slicer will aim for exactly this many clips. Clear the box to let it decide.'
-      : fromList
-        ? `Aiming for <b>${S.sentences.length}</b> clips — the number of sentences in your list. Type a different number to change it.`
-        : 'Tip: type how many sentences are in this recording, and the slicer will aim for exactly that many clips.';
+    const n = S.sentences.length;
+    const typed = parseInt($('slice-target').value, 10) > 0;
+    $('slice-target').placeholder = n ? String(n) : 'Any';
+    $('btn-autoslice').innerHTML = icon('split') + (cutToText() ? ' Cut to match text' : ' Auto-slice');
+    $('slice-target-hint').innerHTML = cutToText()
+      ? `Cuts the recording into your <b>${n}</b> sentences, using how long each sentence is to choose the right pauses. Each clip is shown next to its sentence.`
+      : typed
+        ? 'The slicer will aim for exactly this many clips. Clear the box to let it decide' + (n ? ` (or to cut to match your ${n} sentences).` : '.')
+        : 'Tip: add the text in step 1 to cut to match it — or type how many sentences are in this recording.';
   }
   $('slice-target').addEventListener('input', renderSliceHint);
 
@@ -1852,10 +1965,11 @@
     if (!c.samples) return;
     if (c.segments.length && !quiet && !confirm('Auto-slice replaces your current clips. Continue?')) return;
     const target = sliceTarget();
-    busy(target ? `Slicing into ${target} clips…` : 'Finding the sentences…');
+    const toText = cutToText();
+    busy(toText ? `Matching the recording to your ${target} sentences…` : target ? `Slicing into ${target} clips…` : 'Finding the sentences…');
     await sleep(30);
     try {
-      const r = SAT.audio.autoSlice(c.samples, c.sr, {
+      const r = toText ? alignResult() : SAT.audio.autoSlice(c.samples, c.sr, {
         target,
         maxLen: parseFloat($('slice-max').value) || 0,
         minSpeech: +$('split-min').value || 0.5,
@@ -1865,7 +1979,7 @@
       });
       // show what the slicer chose, so "Split with these exact settings" can repeat or tweak it
       $('split-thr').value = r.thresholdDb;
-      $('split-gap').value = r.minSilence;
+      if (r.minSilence) $('split-gap').value = r.minSilence;
       if (c.segments.length) checkpoint(); // so "Undo" brings back the clips that were replaced
       c.segments = r.clips.map((s) => ({ start: s.start, end: s.end, forced: !!s.forced, name: '', lang: '', customName: false, customLang: false }));
       c.selected = c.segments.length ? 0 : -1;
@@ -1875,7 +1989,9 @@
       save();
       done();
       const n = c.segments.length;
-      let msg = n ? `Sliced into ${n} clip${n === 1 ? '' : 's'}.` : 'No speech found. Open “Fine-tune” and lower the silence level.';
+      let msg = !n ? 'No speech found. Open “Fine-tune” and lower the silence level.'
+        : toText ? `Cut into ${n} clip${n === 1 ? '' : 's'} to match your sentences — each one is shown next to its text.`
+        : `Sliced into ${n} clip${n === 1 ? '' : 's'}.`;
       if (target && n !== target) msg += ` Could not reach ${target}; please fix the rest by hand.`;
       if (r.forced) msg += r.forced === 1 ? ' 1 clip looks uncertain and is marked “check” — listen to it first.' : ` ${r.forced} clips look uncertain and are marked “check” — listen to those first.`;
       else if (n) msg += ' Listen to a few to check.';
@@ -1887,6 +2003,15 @@
     }
   }
   $('btn-autoslice').addEventListener('click', () => runAutoSlice(false));
+
+  /** Text-guided cutting (SAT.audio.alignToText), in the same shape as autoSlice's result. */
+  function alignResult() {
+    const c = S.cut;
+    const weights = S.sentences.map((x) => SAT.audio.textWeight(x.text));
+    const r = SAT.audio.alignToText(c.samples, c.sr, weights, { pad: +$('split-pad').value || 0.15 });
+    const clips = r.clips.map((x) => Object.assign({}, x, { forced: !!x.weak }));
+    return { clips, thresholdDb: r.thresholdDb, forced: clips.filter((x) => x.forced).length };
+  }
 
   // ------------------------------------------------------------------ cut: noise sample
   async function cutProfile() {
@@ -1942,7 +2067,7 @@
         files.push({ path, data: wav });
         const dur = (wav.length - 44) / (S.settings.bits / 8) / S.settings.rate;
         // In ID / file-name mode the "text" column holds the sentence (if pasted); otherwise the name is the sentence.
-        const text = S.naming.mode !== 'sentences' ? (S.sentences[i] ? S.sentences[i].text : '') : s.name;
+        const text = S.sentences[i] ? S.sentences[i].text : S.naming.mode === 'sentences' ? s.name : '';
         const q = s._q || { level: '', issues: [] }, m = s._m;
         meta.push([path, text, s.lang, dur.toFixed(3), s.start.toFixed(3), s.end.toFixed(3), s.source || c.file.name,
           q.level, q.issues.map((x) => x.label).join('; '), m ? m.speechDb.toFixed(1) : '', m ? m.snrDb.toFixed(1) : '']);
@@ -2565,6 +2690,7 @@
       if (k === '-' || k === '_') return zoomBy(2);
     }
     if (k === 'l' || k === 'L') return toggleLoop();
+    if (k === 'Enter') { e.preventDefault(); return markCheckedAndNext(); }
     if (k === 'N') return stepClip(-1); // Shift+N
     if (k === ' ') { e.preventDefault(); c.batch ? playSegment(c.selected) : togglePlay(); }
     else if (k === 's' || k === 'S' || k === '[') markStart();
@@ -2850,10 +2976,15 @@
     const n = c.segments.length;
     const problems = c.segments.filter((s) => s._q && s._q.level === 'problem').length;
     const warnings = c.segments.filter((s) => s._q && s._q.level === 'warning').length;
+    const checked = c.segments.filter((s) => s.reviewed).length;
     const steps = {
       names: { done: namesConfigured(), state: namesConfigured() ? '✓' : 'to do' },
       cut: { done: n > 0, state: n ? `${n} clip${n === 1 ? '' : 's'}` : 'to do', label: c.batch ? 'Files' : 'Cut' },
-      check: { done: n > 0 && !problems, warn: problems > 0, state: !n ? '' : problems ? `${problems} problem${problems === 1 ? '' : 's'}` : warnings ? `${warnings} to listen` : '✓' },
+      // done when every clip is checked — or, if nobody is ticking clips, when there are no red problems
+      check: {
+        done: n > 0 && (checked === n || (!checked && !problems)), warn: problems > 0 && checked < n,
+        state: !n ? '' : checked === n ? '✓' : checked ? `${checked}/${n} checked` : problems ? `${problems} problem${problems === 1 ? '' : 's'}` : warnings ? `${warnings} to listen` : '✓',
+      },
       finish: { done: !!c.finished, state: c.finished ? '✓' : '' },
     };
     const current = ['names', 'cut', 'check', 'finish'].find((k) => !steps[k].done) || 'finish';
