@@ -3,6 +3,27 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.13.0 — 2026-12-23
+
+### Changed — a friendlier, arranged interface
+- **Start screen:** a greeting and *What would you like to do?* with three clear choices (Cut a long recording,
+  Name a folder of clips, Continue from another device), then **My work**. The empty *Clip names* and *Clips* panels
+  are no longer shown before anything is open.
+- **Open work is arranged as four steps**, with a step bar showing what is done:
+  **1 Names → 2 Cut → 3 Check → 4 Finish**. Tap a step to jump to it; on phones the bar stays in view.
+  - *Clip names* is now step 1, above the waveform, and folds into a one-line summary once it is set up (**Change** opens it).
+  - The file bar is at the top: **‹ My work** (back, work stays saved), the name, saved status and folder, and a
+    **⋯** menu (Replace recording, Save project file, Output settings, Help). This replaces four header buttons.
+  - **Play / Mark start / Mark end** sit right under the waveform; the editing tools come after. The hint is one
+    short line, and more tips are in the Guide.
+  - *Check the clips* (step 3) and *Finish* (step 4) are labelled.
+- **Sort & convert:** numbered steps (1 Add files, 2 Label & rename, 3 Check & export) and its own naming control
+  (ID sequence / sentence list), instead of depending on the Cut & name page.
+
+### Fixed
+- A style rule meant to hide *Clear all* could also hide other buttons next to an empty count.
+- Long file names in the top bar now shorten with "…" instead of running off the screen.
+
 ## 1.12.0 — 2026-12-23
 
 ### Added

@@ -54,11 +54,13 @@ const check = checker();
     await page.goto(url);
     const idle = () => page.waitForFunction(() => document.getElementById('overlay').hidden);
 
-    // --- Cut & name ---
-    await page.fill('#sentences', 'Good morning\nHow are you\tenglish\nThank you');
+    // --- Cut & name: open the recording, then step 1 "Clip names" ---
+    const openNames = async () => { if (await page.isHidden('#names-body')) await page.click('#names-toggle'); };
     await page.setInputFiles('#cut-file', long);
     await page.waitForSelector('#cut-editor:not([hidden])');
     await idle();
+    check('step 1 "Clip names" is open when nothing is set up yet', await page.isVisible('#names-body'));
+    await page.fill('#sentences', 'Good morning\nHow are you\tenglish\nThank you');
     const clipCount = () => page.$$eval('#seg-list li[data-i]', (els) => els.length);
     const checkTags = () => page.$$eval('#seg-list .tag.check', (els) => els.length);
     const slice = async (target, maxLen) => {
@@ -106,6 +108,7 @@ const check = checker();
     check('export puts clips in language folders', JSON.stringify(cutNames) === JSON.stringify(['english/How are you.wav', 'metadata.csv', 'tiv/Good morning.wav', 'tiv/Thank you.wav']), cutNames.join(', '));
 
     // --- ID sequence naming (ANI_6051, ANI_6052, …) ---
+    await openNames(); // replacing the recording folded "Clip names" (it was set up)
     await page.click('label:has(> input[name="name-mode"][value="sequence"])');
     await page.fill('#seq-start', 'ANI_6051');
     const seqClips = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
@@ -218,12 +221,11 @@ const check = checker();
       orig.map((o) => o.rec + ':' + o.body.filename).join(','));
     await page.keyboard.press('Escape');
     await page.click('#batch-close');
-    await page.click('label:has(> input[name="name-mode"][value="sequence"])');
 
-    await page.fill('#seq-start', 'ANI_0099');
-
-    // --- Sort & convert ---
+    // --- Sort & convert (it has its own naming control) ---
     await page.click('[data-tab=sort]');
+    await page.selectOption('#sort-name-mode', 'sequence');
+    await page.fill('#sort-seq-start', 'ANI_0099');
     await page.setInputFiles('#sort-files', shorts);
     await page.waitForFunction(() => document.querySelectorAll('#sort-list li').length === 3);
     await idle();

@@ -78,6 +78,46 @@
     <!-- ============================== CUT & NAME ============================== -->
     <section id="tab-cut" class="tabpanel active">
 
+      <section id="cut-empty" class="start-hero" aria-labelledby="hero-title">
+        <h1 id="hero-title" class="hero-title"><span id="hero-hello">Hello!</span> What would you like to do?</h1>
+        <div class="choices">
+          <div class="choice">
+            <span class="choice-icon"><svg class="i"><use href="#i-split"/></svg></span>
+            <strong>Cut a long recording</strong>
+            <span class="muted">One file with many sentences. Slice it into one clip per sentence.</span>
+            <label class="btn primary file-btn">
+              <input id="cut-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+              <svg class="i"><use href="#i-file"/></svg> Choose recording
+            </label>
+          </div>
+          <div class="choice">
+            <span class="choice-icon"><svg class="i"><use href="#i-folder"/></svg></span>
+            <strong>Name a folder of clips</strong>
+            <span class="muted">Files that are already one sentence each. Name, check, convert or send them.</span>
+            <div class="choice-buttons">
+              <label class="btn primary file-btn desktop-only">
+                <input id="cut-folder" type="file" webkitdirectory multiple>
+                <svg class="i"><use href="#i-folder"/></svg> Choose folder
+              </label>
+              <label class="btn file-btn">
+                <input id="cut-files" type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
+                <svg class="i"><use href="#i-upload"/></svg> Choose files
+              </label>
+            </div>
+          </div>
+          <div class="choice">
+            <span class="choice-icon"><svg class="i"><use href="#i-devices"/></svg></span>
+            <strong>Continue from another device</strong>
+            <span class="muted">Open a project file you saved on your phone or laptop.</span>
+            <label class="btn file-btn">
+              <input id="project-file" type="file">
+              <svg class="i"><use href="#i-devices"/></svg> Open project file
+            </label>
+          </div>
+        </div>
+        <p class="hero-foot muted desktop-only">Tip: you can also drag a recording, several files, a folder or a project file onto this page.</p>
+      </section>
+
       <!-- "My work": saved recordings and folders of clips, organised in folders (inside folders) -->
       <section id="recent" class="panel recent library" hidden aria-labelledby="recent-title">
         <header class="panel-head">
@@ -103,43 +143,24 @@
         <p id="lib-empty" class="empty-note" hidden></p>
       </section>
 
-      <div id="cut-empty" class="dropzone">
-        <div class="dz-option">
-          <span class="dz-icon"><svg class="i"><use href="#i-split"/></svg></span>
-          <strong>Cut a long recording</strong>
-          <span class="muted">One file with many sentences. You split it into clips.</span>
-          <label class="btn primary file-btn">
-            <input id="cut-file" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
-            <svg class="i"><use href="#i-file"/></svg> Choose recording
-          </label>
-        </div>
-        <div class="dz-or" aria-hidden="true"><span>or</span></div>
-        <div class="dz-option">
-          <span class="dz-icon"><svg class="i"><use href="#i-folder"/></svg></span>
-          <strong>Name a folder of clips</strong>
-          <span class="muted">One sentence per file, already cut. Each file becomes one clip — name them, convert them, or send them to Airtable.</span>
-          <div class="dz-buttons">
-            <label class="btn primary file-btn desktop-only">
-              <input id="cut-folder" type="file" webkitdirectory multiple>
-              <svg class="i"><use href="#i-folder"/></svg> Choose folder
-            </label>
-            <label class="btn file-btn">
-              <input id="cut-files" type="file" multiple accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
-              <svg class="i"><use href="#i-upload"/></svg> Choose files
-            </label>
+      <div id="cut-head" class="panel work-head" hidden>
+      <div class="editor-head">
+        <button id="cut-close" class="btn ghost back-btn" type="button" title="Back to My work (your work is saved)"><svg class="i flip"><use href="#i-chevron"/></svg> My work</button>
+        <div class="file-meta">
+          <span class="file-icon"><svg class="i"><use href="#i-file"/></svg></span>
+          <div>
+            <div id="cut-file-info" class="file-name">—</div>
+            <div class="meta-line"><span id="time" class="time">0:00.00 / 0:00.00</span><span id="save-status" class="save-status"></span><span id="save-where" class="save-where"></span></div>
           </div>
         </div>
-        <p class="dz-foot muted desktop-only">You can also drag a recording, several files, a folder or a project file onto this page.</p>
-        <div class="dz-project">
-          <span class="muted">Continuing work from another device?</span>
-          <label class="btn sm file-btn">
-            <input id="project-file" type="file">
-            <svg class="i"><use href="#i-devices"/></svg> Open project file
-          </label>
+        <div class="head-actions">
+          <button class="icon-btn" type="button" data-work-menu title="More" aria-label="More: replace recording, save project file"><svg class="i"><use href="#i-more"/></svg></button>
         </div>
+      </div>
       </div>
 
       <div id="cut-batch" class="panel batch-head" hidden>
+        <button id="batch-close" class="btn ghost back-btn" type="button" title="Back to My work (your work is saved)"><svg class="i flip"><use href="#i-chevron"/></svg> My work</button>
         <div class="file-meta">
           <span class="file-icon"><svg class="i"><use href="#i-folder"/></svg></span>
           <div>
@@ -148,31 +169,93 @@
           </div>
         </div>
         <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
-        <button id="batch-save-file" class="btn ghost" type="button" title="Save this work as one file, to continue on another device"><svg class="i"><use href="#i-devices"/></svg> Save project file</button>
-        <button id="batch-close" class="btn ghost" type="button"><svg class="i"><use href="#i-x"/></svg> Close folder</button>
+        <button class="icon-btn" type="button" data-work-menu title="More" aria-label="More: save project file"><svg class="i"><use href="#i-more"/></svg></button>
       </div>
 
-      <div id="cut-editor" class="panel editor" hidden>
-        <div class="editor-head">
-          <div class="file-meta">
-            <span class="file-icon"><svg class="i"><use href="#i-file"/></svg></span>
-            <div>
-              <div id="cut-file-info" class="file-name">—</div>
-              <div class="meta-line"><span id="time" class="time">0:00.00 / 0:00.00</span><span id="save-status" class="save-status"></span><span id="save-where" class="save-where"></span></div>
-            </div>
-          </div>
-          <div class="head-actions">
-            <label class="btn ghost file-btn">
-              <input id="cut-file-2" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm">
-              Replace file
-            </label>
-            <button id="cut-save-file" class="btn ghost" type="button" title="Save this work as one file, to continue on another device"><svg class="i"><use href="#i-devices"/></svg> Save project file</button>
-            <button id="cut-close" class="btn ghost" type="button" title="Close this recording"><svg class="i"><use href="#i-x"/></svg> Close</button>
-          </div>
-        </div>
+      <nav id="steps" class="steps-bar" aria-label="Steps" hidden>
+        <button type="button" data-step="names"><span class="step-num">1</span><span class="step-label">Names</span><span class="step-state"></span></button>
+        <button type="button" data-step="cut"><span class="step-num">2</span><span class="step-label">Cut</span><span class="step-state"></span></button>
+        <button type="button" data-step="check"><span class="step-num">3</span><span class="step-label">Check</span><span class="step-state"></span></button>
+        <button type="button" data-step="finish"><span class="step-num">4</span><span class="step-label">Finish</span><span class="step-state"></span></button>
+      </nav>
 
+      <section class="panel names-panel" id="names-panel">
+          <header class="panel-head step-head">
+            <div class="step-title">
+              <span class="step-num">1</span>
+              <div>
+                <h2>Clip names</h2>
+                <p class="sub" id="names-summary">Clips are named in the order they are spoken.</p>
+              </div>
+            </div>
+            <div class="head-side">
+              <span id="sentence-count" class="count"></span>
+              <button id="names-toggle" class="btn sm" type="button" aria-expanded="true" aria-controls="names-body">Done</button>
+            </div>
+          </header>
+          <div id="names-body" class="names-body">
+
+          <div class="segmented" role="radiogroup" aria-label="Name clips from">
+            <label><input type="radio" name="name-mode" value="sentences" checked><span>Sentence list</span></label>
+            <label><input type="radio" name="name-mode" value="sequence"><span>ID sequence</span></label>
+            <label><input type="radio" name="name-mode" value="files"><span>File names</span></label>
+          </div>
+
+          <div id="seq-box" class="subpanel" hidden>
+            <label>First ID
+              <input id="seq-start" type="text" value="ANI_6051" spellcheck="false" autocapitalize="characters" autocomplete="off">
+            </label>
+            <p id="seq-preview" class="seq-preview"></p>
+            <p class="hint">Clip 1 gets this ID and each next clip counts up by one. Leading zeros are kept (ANI_0099 → ANI_0100).</p>
+            <button id="seq-continue" class="link-btn" type="button" hidden></button>
+          </div>
+
+          <div id="files-box" class="subpanel" hidden>
+            <p class="hint" style="margin:0">Each clip keeps the name of its file — <b>ANI_6051.wav</b> stays <b>ANI_6051</b>. Use this for a folder of files that are already named, for example to send them to Airtable.</p>
+            <p id="files-note" class="hint" hidden>File names only apply to a folder of clips. Choose a folder on the start screen.</p>
+          </div>
+
+          <p id="sentences-note" class="hint" hidden>Optional: paste the sentences too and they are saved next to each ID in <code>metadata.csv</code>.</p>
+          <textarea id="sentences" rows="5" placeholder="Paste one sentence per line, e.g.&#10;Good morning&#10;How are you?&#10;Thank you"></textarea>
+          <p class="hint">Tip: select the sentence column in Airtable, copy, and paste here. If you copy two columns, the second one is used as the language.</p>
+          <div class="actions">
+            <label class="btn file-btn">
+              <input id="csv-file" type="file" accept=".csv,.tsv,.txt,text/csv">
+              <svg class="i"><use href="#i-file"/></svg> Import Airtable CSV
+            </label>
+          </div>
+          <div id="csv-map" class="subpanel" hidden>
+            <div class="fields">
+              <label>Sentence column<select id="csv-name-col"></select></label>
+              <label>Language column<select id="csv-lang-col"></select></label>
+            </div>
+            <label class="check"><input id="csv-header" type="checkbox" checked> First row contains column names</label>
+            <div class="actions"><button id="csv-apply" class="btn primary">Use these columns</button></div>
+          </div>
+          <label class="field-top">Default language for new clips
+            <input id="default-lang" type="text" value="tiv" list="lang-list" spellcheck="false">
+          </label>
+          </div>
+        </section>
+
+      <div id="cut-editor" class="panel editor" hidden>
         <div class="wave-wrap"><canvas id="wave" height="180" aria-label="Waveform. Tap to move the playhead; drag a clip's yellow edge to adjust it."></canvas></div>
         <canvas id="overview" class="overview" height="34" aria-label="Whole recording. Tap or drag to move around."></canvas>
+
+        <div class="transport">
+          <button id="btn-play" class="round-btn" title="Play / pause (Space)" aria-label="Play"><svg class="i"><use href="#i-play"/></svg></button>
+          <button id="btn-mark-start" class="btn mark" title="Shortcut: S">
+            <svg class="i"><use href="#i-mark-in"/></svg><span>Mark start</span><kbd>S</kbd>
+          </button>
+          <button id="btn-mark-end" class="btn mark primary" title="Shortcut: E">
+            <svg class="i"><use href="#i-mark-out"/></svg><span>Mark end</span><kbd>E</kbd>
+          </button>
+          <label class="zoom" title="Zoom">
+            <svg class="i"><use href="#i-zoom"/></svg>
+            <input id="zoom" type="range" min="0" max="1000" value="0" aria-label="Zoom">
+          </label>
+        </div>
+        <p id="mark-info" class="hint">Play, and press <b>Mark start</b> / <b>Mark end</b> for each sentence — or let <b>Auto-slice</b> below do it. <span class="touch-hint">Drag to scroll, pinch to zoom.</span><span class="mouse-hint">Drag on the waveform to make a clip; Ctrl + scroll to zoom.</span> <a href="#" data-show-guide="shortcuts">More tips</a></p>
 
         <div class="edit-bar" role="toolbar" aria-label="Editing">
           <div class="tool-group">
@@ -204,21 +287,6 @@
             <button id="btn-loop" class="tool-btn" aria-pressed="false" title="Repeat the clip while it plays (L)"><svg class="i"><use href="#i-loop"/></svg><span>Loop</span></button>
           </div>
         </div>
-
-        <div class="transport">
-          <button id="btn-play" class="round-btn" title="Play / pause (Space)" aria-label="Play"><svg class="i"><use href="#i-play"/></svg></button>
-          <button id="btn-mark-start" class="btn mark" title="Shortcut: S">
-            <svg class="i"><use href="#i-mark-in"/></svg><span>Mark start</span><kbd>S</kbd>
-          </button>
-          <button id="btn-mark-end" class="btn mark primary" title="Shortcut: E">
-            <svg class="i"><use href="#i-mark-out"/></svg><span>Mark end</span><kbd>E</kbd>
-          </button>
-          <label class="zoom" title="Zoom">
-            <svg class="i"><use href="#i-zoom"/></svg>
-            <input id="zoom" type="range" min="0" max="1000" value="0" aria-label="Zoom">
-          </label>
-        </div>
-        <p id="mark-info" class="hint">Play the recording and press <b>Mark start</b> when a sentence begins and <b>Mark end</b> when it finishes. <span class="touch-hint">On a phone: drag to scroll, pinch to zoom, drag a yellow edge to adjust a clip.</span><span class="mouse-hint">You can also drag across the waveform to make a clip. Scroll sideways (or hold Shift and scroll) to move; hold Ctrl and scroll, or pinch the trackpad, to zoom. <a href="#" data-show-guide="shortcuts">Keyboard shortcuts</a></span></p>
 
         <section class="slicer" aria-labelledby="slicer-title">
           <div class="slicer-main">
@@ -272,62 +340,14 @@
       </div>
 
       <div class="columns cut-columns">
-        <section class="panel names-panel">
-          <header class="panel-head">
-            <div>
-              <h2>Clip names</h2>
-              <p class="sub">Clips are named in the order they are spoken.</p>
-            </div>
-            <span id="sentence-count" class="count"></span>
-          </header>
-
-          <div class="segmented" role="radiogroup" aria-label="Name clips from">
-            <label><input type="radio" name="name-mode" value="sentences" checked><span>Sentence list</span></label>
-            <label><input type="radio" name="name-mode" value="sequence"><span>ID sequence</span></label>
-            <label><input type="radio" name="name-mode" value="files"><span>File names</span></label>
-          </div>
-
-          <div id="seq-box" class="subpanel" hidden>
-            <label>First ID
-              <input id="seq-start" type="text" value="ANI_6051" spellcheck="false" autocapitalize="characters" autocomplete="off">
-            </label>
-            <p id="seq-preview" class="seq-preview"></p>
-            <p class="hint">Clip 1 gets this ID and each next clip counts up by one. Leading zeros are kept (ANI_0099 → ANI_0100).</p>
-            <button id="seq-continue" class="link-btn" type="button" hidden></button>
-          </div>
-
-          <div id="files-box" class="subpanel" hidden>
-            <p class="hint" style="margin:0">Each clip keeps the name of its file — <b>ANI_6051.wav</b> stays <b>ANI_6051</b>. Use this for a folder of files that are already named, for example to send them to Airtable.</p>
-            <p id="files-note" class="hint" hidden>File names only apply to a folder of clips. Choose a folder on the start screen.</p>
-          </div>
-
-          <p id="sentences-note" class="hint" hidden>Optional: paste the sentences too and they are saved next to each ID in <code>metadata.csv</code>.</p>
-          <textarea id="sentences" rows="9" placeholder="Paste one sentence per line, e.g.&#10;Good morning&#10;How are you?&#10;Thank you"></textarea>
-          <p class="hint">Tip: select the sentence column in Airtable, copy, and paste here. If you copy two columns, the second one is used as the language.</p>
-          <div class="actions">
-            <label class="btn file-btn">
-              <input id="csv-file" type="file" accept=".csv,.tsv,.txt,text/csv">
-              <svg class="i"><use href="#i-file"/></svg> Import Airtable CSV
-            </label>
-          </div>
-          <div id="csv-map" class="subpanel" hidden>
-            <div class="fields">
-              <label>Sentence column<select id="csv-name-col"></select></label>
-              <label>Language column<select id="csv-lang-col"></select></label>
-            </div>
-            <label class="check"><input id="csv-header" type="checkbox" checked> First row contains column names</label>
-            <div class="actions"><button id="csv-apply" class="btn primary">Use these columns</button></div>
-          </div>
-          <label class="field-top">Default language for new clips
-            <input id="default-lang" type="text" value="tiv" list="lang-list" spellcheck="false">
-          </label>
-        </section>
-
         <section class="panel clips-panel">
           <header class="panel-head">
-            <div>
-              <h2>Clips</h2>
-              <p class="sub">Select a clip to check it, rename it or adjust where it starts and ends.</p>
+            <div class="step-title">
+              <span class="step-num">3</span>
+              <div>
+                <h2>Check the clips</h2>
+                <p class="sub">Select a clip to listen, rename it or fix where it starts and ends.</p>
+              </div>
             </div>
             <div class="head-side">
               <span id="seg-count" class="count"></span>
@@ -390,7 +410,8 @@
           <ol id="seg-list" class="list"></ol>
           <div id="seg-empty" class="empty-note">No clips yet. Open a recording, then press <b>Auto-slice</b> or mark clips by hand.</div>
 
-          <footer class="panel-foot clips-foot">
+          <footer class="panel-foot clips-foot" id="finish">
+            <p class="finish-title"><span class="step-num">4</span> Finish — save the clips or send them to Airtable</p>
             <button id="btn-airtable" class="btn lg"><svg class="i"><use href="#i-table"/></svg> Send to Airtable</button>
             <button id="btn-export-cut" class="btn primary lg"><svg class="i"><use href="#i-download"/></svg> Export clips</button>
           </footer>
@@ -403,10 +424,10 @@
       <div class="columns sort-cols">
         <section class="panel">
           <header class="panel-head">
-            <div>
+            <div class="step-title"><span class="step-num">1</span><div>
               <h2>Add files</h2>
               <p class="sub">Short clips to convert to WAV and sort by language.</p>
-            </div>
+            </div></div>
           </header>
           <div class="actions">
             <label class="btn primary file-btn">
@@ -422,13 +443,24 @@
 
           <div class="divider"></div>
 
-          <h3>Languages</h3>
+          <h3 class="step-title"><span class="step-num">2</span> Label &amp; rename</h3>
           <label>Languages in this batch, separated by commas
             <input id="languages" type="text" value="english, tiv" spellcheck="false">
           </label>
           <div class="stack-actions">
             <button id="sort-rules" class="btn"><svg class="i"><use href="#i-search"/></svg> Detect from file names</button>
             <button id="sort-pattern" class="btn"><svg class="i"><use href="#i-repeat"/></svg> Alternate in order</button>
+          </div>
+          <div class="subpanel sort-naming">
+            <label>Rename the files in order, using
+              <select id="sort-name-mode">
+                <option value="sequence">an ID sequence</option>
+                <option value="sentences">the sentence list</option>
+              </select>
+            </label>
+            <label id="sort-seq-row">First ID
+              <input id="sort-seq-start" type="text" spellcheck="false" autocapitalize="characters" autocomplete="off">
+            </label>
             <button id="sort-names" class="btn"><svg class="i"><use href="#i-text"/></svg> Rename in order</button>
           </div>
           <details class="tool flat">
@@ -439,15 +471,15 @@
 tiv: tv, tiv</textarea>
             </div>
           </details>
-          <p class="hint"><b>Alternate in order</b> labels files english, tiv, english, tiv… following the language list — useful when every sentence was recorded in both languages one after another. <b>Rename in order</b> names the files using the choice on the Cut &amp; name page: the sentence list, or the ID sequence (ANI_6051, ANI_6052…).</p>
+          <p class="hint"><b>Alternate in order</b> labels files english, tiv, english, tiv… following the language list — useful when every sentence was recorded in both languages one after another.</p>
         </section>
 
         <section class="panel">
           <header class="panel-head">
-            <div>
-              <h2>Files</h2>
+            <div class="step-title"><span class="step-num">3</span><div>
+              <h2>Check &amp; export</h2>
               <p class="sub">Listen, then tap the language for each file.</p>
-            </div>
+            </div></div>
             <span id="sort-count" class="count"></span>
           </header>
           <div class="bulkbar">
@@ -476,8 +508,8 @@ tiv: tv, tiv</textarea>
         <h3>1 · Cut a long recording into named clips</h3>
         <ol>
           <li>Check the <b>output settings</b> (top right): sample rate, bit depth and clean-up. Ask whoever trains the model which sample rate they need — 16 kHz is common for speech recognition, 22.05 kHz for text-to-speech.</li>
-          <li>Open the recording on the <b>Cut &amp; name</b> page.</li>
-          <li>Choose how clips are named under <b>Clip names</b>:
+          <li>On the start screen, press <b>Choose recording</b> (open a folder in <b>My work</b> first if you want it saved there). The open work is arranged as four steps: <b>1 Names → 2 Cut → 3 Check → 4 Finish</b>; tap a step at the top to jump to it.</li>
+          <li>In step <b>1 Clip names</b>, choose how clips are named, then press <b>Done</b>:
             <ul>
               <li><b>Sentence list</b> — paste your sentences from Airtable, one per line, in the order they are spoken (or import the CSV and pick the column).</li>
               <li><b>ID sequence</b> — type the first sentence ID, e.g. <code>ANI_6051</code>. Clips are named ANI_6051, ANI_6052, ANI_6053… in order. After exporting, press <b>Continue from the last export</b> to carry on numbering in the next recording.</li>
@@ -693,6 +725,15 @@ tiv: tv, tiv</textarea>
 
   <!-- ============================== MY WORK: menu, name, move ============================== -->
   <div id="item-menu" class="item-menu" role="menu" hidden></div>
+  <!-- the ⋯ menu of the open recording / folder -->
+  <div id="work-menu" class="item-menu" role="menu" hidden>
+    <label class="menu-file" id="work-replace"><input id="cut-file-2" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac,.opus,.webm"><svg class="i"><use href="#i-file"/></svg> Replace recording…</label>
+    <button type="button" id="cut-save-file" role="menuitem"><svg class="i"><use href="#i-devices"/></svg> Save project file (for another device)</button>
+    <button type="button" id="batch-save-file" role="menuitem"><svg class="i"><use href="#i-devices"/></svg> Save project file (for another device)</button>
+    <hr>
+    <button type="button" data-open-settings role="menuitem"><svg class="i"><use href="#i-sliders"/></svg> Output settings</button>
+    <button type="button" data-show-guide="shortcuts" role="menuitem"><svg class="i"><use href="#i-text"/></svg> Help &amp; keyboard shortcuts</button>
+  </div>
 
   <dialog id="name-dialog" class="sheet small-sheet" aria-labelledby="name-title">
     <form method="dialog" class="sheet-inner" id="name-form">

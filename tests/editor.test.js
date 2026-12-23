@@ -115,7 +115,7 @@ const clips = ['a1', 'a2'].map((n) => { const f = path.join(TMP, n + '.wav'); wr
     await page.waitForTimeout(150);
     let v1 = await cut();
     check('laptop: plain scrolling over the waveform does not zoom (the page scrolls)', v1.viewDur === v0.viewDur && v1.viewStart === v0.viewStart);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.locator('#wave').scrollIntoViewIfNeeded();
     const w2 = await page.locator('#wave').boundingBox();
     await page.mouse.move(w2.x + w2.width / 2, w2.y + w2.height / 2);
     await page.keyboard.down('Control');

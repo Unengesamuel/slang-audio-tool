@@ -53,13 +53,30 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 
 ---
 
+## How the app is arranged
+
+- **The start screen** asks *What would you like to do?* and offers three choices: **Cut a long recording**,
+  **Name a folder of clips**, and **Continue from another device**. Below them is **My work**: everything you have
+  saved, in folders.
+- **When a recording (or folder of clips) is open**, the top bar shows its name, whether it is saved and where, a
+  **‹ My work** button to go back (your work stays saved), and a **⋯** menu (*Replace recording*, *Save project file*,
+  *Output settings*, *Help*).
+- Under it, the **step bar** shows the four steps and what is done:
+  **1 Names → 2 Cut → 3 Check → 4 Finish**. Tap a step to jump to it.
+  1. **Clip names:** how clips are named (sentence list, ID sequence or file names). Once it is set up, it folds into
+     one line, e.g. *ID sequence from ANI_6051 · language: tiv*. Press **Change** to open it again.
+  2. **Cut:** the waveform with **Play / Mark start / Mark end** right under it, then the editing tools and **Auto-slice**.
+  3. **Check the clips:** the clip list with quality labels (on a laptop it stays on the right side).
+  4. **Finish:** **Export clips** or **Send to Airtable**.
+
 ## Your first job: cutting a long recording
 
 1. Click the **settings pill** at the top right (it says something like `WAV · 16 kHz · 16-bit`).
    Choose the **sample rate** your training needs. If you're not sure, ask whoever trains the model.
    16 kHz is typical for speech recognition, 22.05 kHz for text-to-speech.
-2. On **Cut & name**, click **Choose file** and pick the long recording (or drag it onto the page).
-3. Under **Clip names**, choose how the clips should be named:
+2. On the start screen, open the folder in **My work** where it should be saved (optional), then press
+   **Choose recording** under *Cut a long recording* (or drag the file onto the page).
+3. In step **1 Clip names**, choose how the clips should be named, then press **Done**:
    - **ID sequence** (e.g. `ANI_6051`, `ANI_6052`, `ANI_6053`…): type the **first ID** for this recording. Each next clip
      counts up by one. Leading zeros are kept, so `ANI_0099` is followed by `ANI_0100`.
      - After you export, a link appears: **Continue from the last export: start at ANI_6064**. Press it before your
@@ -118,7 +135,7 @@ like, e.g. *Animals and Livestock › Batch 1 › Week 3*.
 
 ### Moving work to another device (phone ↔ laptop)
 
-1. On the device you are working on, press **Save project file** (next to *Close* above the waveform, or
+1. On the device you are working on, press **⋯** → **Save project file** in the top bar of the open work (or
    **⋯** → **Save project file** in My work).
    This makes one file, e.g. `Business and Trade.slangaudio`. It holds the audio **and** all your work on it: clips,
    names, sentence list, ID sequence and output settings. It is about the size of the recording (20–40 MB for 20 minutes).
@@ -209,7 +226,7 @@ recording itself, all clips, their names, the zoom and where you were. The edito
 
 Use this when every file already holds **one sentence**, and you just need to name them in ID order and convert them to WAV.
 
-1. On **Cut & name**, under **Clip names**, choose **ID sequence** and type the first ID, e.g. `ANI_6051`.
+1. Open the folder of clips (see step 2), then in step **1 Clip names** choose **ID sequence** and type the first ID, e.g. `ANI_6051`.
 2. On the start screen, under **Name a folder of clips**:
    - **Computer:** press **Choose folder** and pick the folder, or drag the folder onto the page.
    - **Phone:** press **Choose files**, open the folder and select all the clips. Phones can't pick a whole folder.
@@ -219,7 +236,7 @@ Use this when every file already holds **one sentence**, and you just need to na
    - To give one clip a different ID, select it and type in **Name**.
 4. Press **Export clips**. The ZIP contains `ANI_6051.wav`, `ANI_6052.wav`… plus `metadata.csv`, which lists the
    original file name next to each ID. Then use **Continue from the last export** to carry on with the next folder.
-5. Press **Close folder** to go back to the start screen.
+5. Press **‹ My work** at the top to go back to the start screen (the work stays saved).
 
 > Your original files are never changed or deleted. The app only reads them and makes renamed WAV copies in the ZIP.
 

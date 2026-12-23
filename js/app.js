@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.12.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.13.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -1049,6 +1049,8 @@
     const ns = S.sentences.length;
     $('sentence-count').textContent = ns ? ns + ' sentence' + (ns === 1 ? '' : 's') : '';
     renderSliceHint();
+    renderNamesSummary();
+    updateSteps();
   }
 
   document.querySelectorAll('input[name="name-mode"]').forEach((r) =>
@@ -1196,6 +1198,8 @@
     $('recent').hidden = true;
     $('cut-editor').hidden = true;
     $('cut-batch').hidden = false;
+    setNamesFolded(namesConfigured());
+    S.cut.finished = false;
     $('batch-name').textContent = label;
     syncAuto();
     renderBatchInfo();
@@ -1276,6 +1280,8 @@
       c.segments = savedSegs.map((s) => Object.assign({}, s));
       if (project) restoreState(project.state);
       $('cut-editor').hidden = false;
+      setNamesFolded(namesConfigured());
+      S.cut.finished = false;
       $('cut-empty').hidden = true;
       $('recent').hidden = true;
       $('cut-file-info').textContent = f.name;
@@ -1456,6 +1462,7 @@
       $('seg-source').textContent = seg.source ? 'Original file: ' + seg.source : '';
     }
     renderQuality();
+    updateSteps();
     updatePlayButtons();
   }
 
@@ -1953,6 +1960,8 @@
         save();
         toast(`Exported ${c.segments.length} clips (${seqId(0)} to ${seqId(c.segments.length - 1)}).`, 5000);
       } else toast(`Exported ${c.segments.length} clips.`);
+      c.finished = true;
+      updateSteps();
     } catch (err) {
       console.error(err);
       toast('Export failed: ' + err.message, 6000);
@@ -2188,6 +2197,7 @@
     $('at-check').disabled = false;
     atUpdateButton();
     toast(failed ? `Uploaded ${ok}, ${failed} failed.` : `Uploaded ${ok} clips to Airtable.`, 5000);
+    if (ok) { S.cut.finished = true; updateSteps(); }
   });
 
   // ------------------------------------------------------------------ cut: waveform canvas
@@ -2736,6 +2746,24 @@
     renderSort();
     toast(`Detected a language for ${hits} of ${S.sort.items.length} files.`);
   });
+  // Sort & convert has its own small naming control; it is the same setting as "Clip names" on the main page
+  function renderSortNaming() {
+    $('sort-name-mode').value = S.naming.mode === 'sentences' ? 'sentences' : 'sequence';
+    if (document.activeElement !== $('sort-seq-start')) $('sort-seq-start').value = S.naming.start;
+    $('sort-seq-row').hidden = $('sort-name-mode').value !== 'sequence';
+  }
+  $('sort-name-mode').addEventListener('change', () => {
+    S.naming.mode = $('sort-name-mode').value;
+    document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === S.naming.mode));
+    syncAuto(); renderNaming(); renderSortNaming(); save();
+  });
+  $('sort-seq-start').addEventListener('input', () => {
+    S.naming.start = $('sort-seq-start').value.trim();
+    $('seq-start').value = S.naming.start;
+    syncAuto(); renderNaming(); save();
+  });
+  document.querySelector('.tab[data-tab="sort"]').addEventListener('click', renderSortNaming);
+
   $('sort-names').addEventListener('click', () => {
     const seq = S.naming.mode === 'sequence';
     if (seq && !parseSeq(S.naming.start)) return toast('Set a first ID with a number on the Cut & name page.');
@@ -2787,13 +2815,103 @@
     done();
   });
 
+  // ------------------------------------------------------------------ guided layout: steps, clip names, menus
+  // The open work is arranged as four steps: 1 Names → 2 Cut → 3 Check → 4 Finish. The step bar (#steps) shows
+  // what is done and jumps to each step. "Clip names" folds into a one-line summary once it is set up.
+  const namesConfigured = () => S.naming.mode !== 'sentences' || S.sentences.length > 0;
+  function namesSummaryText() {
+    const lang = $('default-lang').value.trim();
+    let t;
+    if (S.naming.mode === 'sequence') t = parseSeq(S.naming.start) ? `ID sequence from ${S.naming.start}` : 'ID sequence — type the first ID';
+    else if (S.naming.mode === 'files') t = 'Clips keep their file names';
+    else t = S.sentences.length ? `${S.sentences.length} sentence${S.sentences.length === 1 ? '' : 's'} from your list` : 'Not set yet — paste your sentences or choose an ID sequence';
+    return t + (lang ? ` · language: ${lang}` : '');
+  }
+  function renderNamesSummary() {
+    const folded = $('names-panel').classList.contains('collapsed');
+    $('names-summary').textContent = folded ? namesSummaryText() : 'Clips are named in the order they are spoken.';
+  }
+  function setNamesFolded(folded) {
+    $('names-panel').classList.toggle('collapsed', folded);
+    $('names-toggle').textContent = folded ? 'Change' : 'Done';
+    $('names-toggle').setAttribute('aria-expanded', String(!folded));
+    renderNamesSummary();
+  }
+  $('names-toggle').addEventListener('click', () => {
+    setNamesFolded(!$('names-panel').classList.contains('collapsed'));
+    updateSteps();
+  });
+
+  function updateSteps() {
+    const c = S.cut;
+    const open = !!(c.samples || c.batch);
+    $('steps').hidden = !open;
+    if (!open) return;
+    const n = c.segments.length;
+    const problems = c.segments.filter((s) => s._q && s._q.level === 'problem').length;
+    const warnings = c.segments.filter((s) => s._q && s._q.level === 'warning').length;
+    const steps = {
+      names: { done: namesConfigured(), state: namesConfigured() ? '✓' : 'to do' },
+      cut: { done: n > 0, state: n ? `${n} clip${n === 1 ? '' : 's'}` : 'to do', label: c.batch ? 'Files' : 'Cut' },
+      check: { done: n > 0 && !problems, warn: problems > 0, state: !n ? '' : problems ? `${problems} problem${problems === 1 ? '' : 's'}` : warnings ? `${warnings} to listen` : '✓' },
+      finish: { done: !!c.finished, state: c.finished ? '✓' : '' },
+    };
+    const current = ['names', 'cut', 'check', 'finish'].find((k) => !steps[k].done) || 'finish';
+    document.querySelectorAll('#steps [data-step]').forEach((b) => {
+      const st = steps[b.dataset.step];
+      b.classList.toggle('done', st.done);
+      b.classList.toggle('warn', !!st.warn);
+      b.classList.toggle('current', b.dataset.step === current);
+      if (st.label) b.querySelector('.step-label').textContent = st.label;
+      b.querySelector('.step-state').textContent = st.state;
+      b.title = { names: 'Step 1: how the clips are named', cut: c.batch ? 'Step 2: the files' : 'Step 2: cut the recording into clips', check: 'Step 3: listen and fix the clips', finish: 'Step 4: export or send to Airtable' }[b.dataset.step];
+    });
+    $('names-panel').querySelector('.step-num').classList.toggle('done', steps.names.done);
+  }
+  $('steps').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-step]');
+    if (!b) return;
+    const step = b.dataset.step;
+    if (step === 'names') setNamesFolded(false);
+    const target = { names: $('names-panel'), cut: S.cut.batch ? $('cut-batch') : $('cut-editor'), check: document.querySelector('.clips-panel'), finish: $('finish') }[step];
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // the ⋯ menu of the open recording / folder (Replace recording, Save project file, settings, help)
+  const workMenu = $('work-menu');
+  document.querySelectorAll('[data-work-menu]').forEach((btn) => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!workMenu.hidden) return (workMenu.hidden = true);
+    const batch = S.cut.batch;
+    $('work-replace').hidden = batch;
+    $('cut-save-file').hidden = batch;
+    $('batch-save-file').hidden = !batch;
+    workMenu.hidden = false;
+    const r = btn.getBoundingClientRect();
+    workMenu.style.left = Math.max(8, Math.min(window.innerWidth - workMenu.offsetWidth - 8, r.right - workMenu.offsetWidth)) + window.scrollX + 'px';
+    workMenu.style.top = r.bottom + 4 + window.scrollY + 'px';
+  }));
+  workMenu.addEventListener('click', (e) => { if (e.target.closest('button')) workMenu.hidden = true; });
+  $('cut-file-2').addEventListener('change', () => (workMenu.hidden = true));
+  document.addEventListener('click', (e) => { if (!workMenu.hidden && !e.target.closest('#work-menu') && !e.target.closest('[data-work-menu]')) workMenu.hidden = true; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') workMenu.hidden = true; });
+
+  // a friendly greeting on the start screen
+  const hour = new Date().getHours();
+  $('hero-hello').textContent = hour < 5 ? 'Hello!' : hour < 12 ? 'Good morning!' : hour < 17 ? 'Good afternoon!' : 'Good evening!';
+
   // ------------------------------------------------------------------ layout (laptop workspace)
   // the sidebar sticks just under the top bar, whose height changes with the screen width
   const setAppbarHeight = () => document.documentElement.style.setProperty('--appbar-h', document.querySelector('.appbar').offsetHeight + 'px');
   window.addEventListener('resize', setAppbarHeight);
   setAppbarHeight();
   // the start screen and the editor are laid out differently (see "workspace layout" in style.css)
-  const markStartScreen = () => $('tab-cut').classList.toggle('start-screen', !$('cut-empty').hidden);
+  // the file bar at the top belongs to the editor: shown and hidden with it
+  new MutationObserver(() => ($('cut-head').hidden = $('cut-editor').hidden)).observe($('cut-editor'), { attributes: true, attributeFilter: ['hidden'] });
+  const markStartScreen = () => {
+    $('tab-cut').classList.toggle('start-screen', !$('cut-empty').hidden);
+    updateSteps();
+  };
   new MutationObserver(() => { markStartScreen(); if (!$('cut-editor').hidden) requestAnimationFrame(resizeCanvas); })
     .observe($('cut-empty'), { attributes: true, attributeFilter: ['hidden'] });
   markStartScreen();

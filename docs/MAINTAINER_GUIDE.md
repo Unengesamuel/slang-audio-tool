@@ -252,6 +252,26 @@ Older versions also kept clip positions here for the 20 most recent files (`save
 - **Player:** `player.rate` (speed, via `playbackRate`) and `opts.loop` (loops the clip range). `player.position()`
   accounts for both.
 
+### 3.5a Guided layout (start screen, steps, menus)
+
+- **Start screen** (`#cut-empty.start-hero`): a greeting (`#hero-hello`, by time of day) and three `.choice` cards
+  (recording, folder of clips, project file), then **My work** (`#recent`). While it shows, `#tab-cut` has the class
+  `start-screen` (set by `markStartScreen()`, which watches `#cut-empty`), and CSS hides *Clip names* and *Clips*.
+- **Open work**, top to bottom: the file bar (`#cut-head` for a recording, kept in step with `#cut-editor` by a
+  MutationObserver; `#cut-batch` for a folder of clips), the **step bar** (`#steps`), step 1 `#names-panel`, step 2
+  `#cut-editor` (waveform, then transport, then tools, Auto-slice, noise sample), step 3 `.clips-panel` (with step 4,
+  `#finish`, at its bottom). On laptops, the file bar and step bar span both columns and the Clips sidebar starts at grid row 3.
+- **Steps:** `updateSteps()` (called from `renderSegments()`, `renderNaming()` and after export/upload) marks each
+  step done / current / warning. Rules: names = `namesConfigured()`; cut = has clips; check = has clips and no red
+  quality problems; finish = exported or uploaded since opening (`S.cut.finished`). Clicking a step scrolls to it.
+  On phones the step bar is sticky under the top bar.
+- **Clip names fold:** `setNamesFolded()` shows a one-line `namesSummaryText()`. It folds automatically when work
+  opens if names are already set up (`namesConfigured()`).
+- **⋯ menu of the open work** (`#work-menu`, static HTML so *Replace recording* can stay a real file picker): Replace
+  recording, Save project file (`#cut-save-file` / `#batch-save-file`, whichever applies), Output settings, Help.
+  The back buttons are `#cut-close` / `#batch-close`.
+- **Sort & convert** has its own naming control (`#sort-name-mode`, `#sort-seq-start`), the same setting as *Clip names*.
+
 ### 3.5b Laptop layout and mouse wheel
 
 - **Workspace layout** (`@media (min-width: 1100px)` in `style.css`, "workspace layout"): `#tab-cut` becomes a two-column

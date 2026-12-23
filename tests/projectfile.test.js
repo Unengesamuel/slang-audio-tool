@@ -31,6 +31,7 @@ fs.writeFileSync(notAProject, 'hello');
   const idle = (page) => page.waitForFunction(() => document.getElementById('overlay').hidden, null, { timeout: 30000 });
   const clipNames = (page) => page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
   const saveFile = async (page, button, as) => {
+    if (button === '#cut-save-file') await page.click('#cut-head [data-work-menu]'); // it is in the ⋯ menu
     await page.click(button);
     if (button.includes('[data-menu]')) await page.click('#item-menu [data-act="export"]'); // from the "⋯" menu
     await page.waitForSelector('#share-dialog[open]');
@@ -49,11 +50,11 @@ fs.writeFileSync(notAProject, 'hello');
   try {
     // ---------- device A (e.g. the phone): start the work ----------
     const A = await device('A');
-    await A.click('label:has(> input[name="name-mode"][value="sequence"])');
-    await A.fill('#seq-start', 'ANI_7001');
     await A.setInputFiles('#cut-file', rec);
     await A.waitForSelector('#cut-editor:not([hidden])');
     await idle(A);
+    await A.click('label:has(> input[name="name-mode"][value="sequence"])'); // step 1: clip names
+    await A.fill('#seq-start', 'ANI_7001');
     await A.fill('#slice-target', '3');
     await A.click('#btn-autoslice');
     await idle(A);
