@@ -3,6 +3,17 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.17.0 — 2026-12-24
+
+### Fixed
+- **Waveform and clip list now play in sync.** Playing a clip with *Cleaned* on now moves the red playhead through
+  it (before, the playhead stood still). Selecting a clip in the list always scrolls the list to it and shows it on
+  the waveform, without the page jumping.
+
+### Added
+- While the whole recording plays, the clip being spoken is highlighted and the list (and the clip editor with its
+  sentence) follows along.
+
 ## 1.16.0 — 2026-12-24
 
 ### Added

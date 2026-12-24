@@ -98,6 +98,9 @@ If you have the text of the recording (the sentences, with or without their IDs)
    - **Expand** (top of *Check the clips*) shows the list across the whole page: the clip you are fixing on the left,
      and every clip as one wide row: *number · ▶ · ID · sentence · labels · length · ✓*. Much easier for going
      through many clips on a laptop. **Side panel** puts it back. The app remembers your choice.
+   - The waveform and the list stay **in sync**: selecting a clip in the list shows it on the waveform; playing a
+     clip (Original or Cleaned) moves the red playhead through it; and while the whole recording plays, the clip
+     being spoken is highlighted and the list scrolls along, so you can read its sentence as you listen.
 5. Step **4 Finish**: export or send to Airtable. With IDs, the files are named with them (e.g. `ANI_6051.wav`), and
    `metadata.csv` has each sentence next to its file.
 

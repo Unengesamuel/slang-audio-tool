@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.16.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.17.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -752,6 +752,9 @@
     /** Play `buffer` from `start` to `end` (seconds; end = null plays to the end). opts.loop repeats that range. */
     play(buffer, start, end, owner, onStop, opts) {
       this.stop();
+      // a cleaned copy of a clip is its own little buffer: mapTo = where it starts on the long recording,
+      // so the playhead on the waveform can still move along with it
+      this.mapTo = opts && opts.mapTo != null ? opts.mapTo : null;
       const ctx = this.ensure();
       const s = ctx.createBufferSource();
       s.buffer = buffer;
@@ -780,7 +783,7 @@
     stop() {
       const s = this.src;
       const cb = this.onStop;
-      this.src = null; this.owner = null; this.onStop = null; this.loop = null;
+      this.src = null; this.owner = null; this.onStop = null; this.loop = null; this.mapTo = null;
       if (s) { try { s.stop(); } catch (e) { /* already stopped */ } }
       if (cb) cb();
       updatePlayButtons();
@@ -1434,18 +1437,18 @@
     drawWave();
     save();
   }
+  /** Select clip i. scroll = also move the waveform to it (the clip list always scrolls to it). */
   function selectSegment(i, scroll) {
     S.cut.selected = i;
     renderSegments();
     const seg = S.cut.segments[i];
-    if (seg && scroll) {
+    if (seg && scroll && !seg.buffer) {
       const c = S.cut;
       if (seg.start < c.viewStart || seg.end > c.viewStart + c.viewDur) {
         c.viewStart = clamp(seg.start - c.viewDur * 0.2, 0, Math.max(0, c.duration - c.viewDur));
       }
-      const li = $('seg-list').children[i];
-      if (li) li.scrollIntoView({ block: 'nearest' });
     }
+    if (seg) scrollListTo(i);
     drawWave();
   }
 
@@ -1632,7 +1635,10 @@
       const a = clipAudio(seg);
       const out = await SAT.audio.process(a.samples, a.sr, Object.assign({}, S.settings, { rate: 0 }), a.ownFile ? null : await cutProfile());
       done();
-      player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'segprev', null, { loop: loopOn() });
+      // (with "Trim silence" on, the cleaned copy is shorter at the start, so the playhead could not be placed exactly)
+      const mapTo = !a.ownFile && !S.settings.trim ? seg.start : null;
+      player.play(SAT.audio.toBuffer(out.samples, out.sr), 0, null, 'segprev', null, { loop: loopOn(), mapTo });
+      if (mapTo != null) startTick();
     } else if (seg.buffer) {
       player.play(seg.buffer, 0, null, 'segprev', null, { loop: loopOn() }); // 'segprev': don't move the long recording's playhead
     } else {
@@ -1888,11 +1894,13 @@
     ticking = true;
     const loop = () => {
       const c = S.cut;
-      if (!player.playing || (player.owner !== 'main' && player.owner !== 'seg')) { ticking = false; drawWave(); return; }
-      c.playhead = Math.min(c.duration, player.position());
+      const mapped = player.owner === 'segprev' && player.mapTo != null;
+      if (!player.playing || (player.owner !== 'main' && player.owner !== 'seg' && !mapped)) { ticking = false; drawWave(); return; }
+      c.playhead = Math.min(c.duration, (mapped ? player.mapTo : 0) + player.position());
       if (c.playhead > c.viewStart + c.viewDur * 0.95 || c.playhead < c.viewStart) {
         c.viewStart = clamp(c.playhead - c.viewDur * 0.05, 0, Math.max(0, c.duration - c.viewDur));
       }
+      if (player.owner === 'main') followPlayback(c.playhead);
       drawWave();
       requestAnimationFrame(loop);
     };
@@ -1900,7 +1908,34 @@
   }
 
   function currentTime() {
+    if (player.playing && player.owner === 'segprev' && player.mapTo != null) return player.mapTo + player.position();
     return player.playing && (player.owner === 'main' || player.owner === 'seg') ? player.position() : S.cut.playhead;
+  }
+
+  /**
+   * While the whole recording plays, the clip under the playhead becomes the selected clip, so the list (and the
+   * clip editor with its sentence) follows along. Not while someone is typing in a box.
+   */
+  function followPlayback(t) {
+    const c = S.cut;
+    const i = c.segments.findIndex((s) => t >= s.start && t < s.end);
+    if (i < 0 || i === c.selected) return;
+    const typing = document.activeElement && /^(input|textarea|select)$/i.test(document.activeElement.tagName) && $('tab-cut').contains(document.activeElement);
+    if (typing) return;
+    c.selected = i;
+    renderSegments();
+    scrollListTo(i);
+  }
+
+  /** Bring clip i into view inside the clip list only — the page itself does not move. */
+  function scrollListTo(i) {
+    const list = $('seg-list');
+    const li = list.children[i];
+    if (!li || list.scrollHeight <= list.clientHeight) return;
+    const lr = list.getBoundingClientRect(), r = li.getBoundingClientRect();
+    const margin = Math.min(60, lr.height / 4);
+    if (r.top < lr.top + 4) list.scrollTop -= lr.top - r.top + margin;
+    else if (r.bottom > lr.bottom - 4) list.scrollTop += r.bottom - lr.bottom + margin;
   }
   function markStart() {
     if (!S.cut.buffer) return;

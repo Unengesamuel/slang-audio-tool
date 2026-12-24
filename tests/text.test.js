@@ -149,6 +149,26 @@ fs.writeFileSync(oldDoc, 'not really');
     await page.click('#clips-expand');
     check('"Side panel" puts it back', !(await page.evaluate(() => document.getElementById('tab-cut').classList.contains('wide-clips'))));
 
+    // ---------- waveform and list stay in sync ----------
+    await page.evaluate(() => { const c = SAT.state.cut; c.viewDur = 1.5; c.viewStart = 0; });
+    await page.click('#seg-list li[data-i="2"] .seg-name');
+    const vs = await page.evaluate(() => SAT.state.cut.viewStart);
+    check('selecting a clip in the list moves the waveform to it', vs > 4.5 && vs < 5.3, vs.toFixed(2));
+    await page.click('label:has(> input[name="hear-mode"][value="cleaned"])');
+    await page.evaluate(() => { SAT.state.cut.playhead = 0; });
+    await page.click('#seg-panel [data-seg-play], #seg-play').catch(() => page.click('#seg-list li[data-i="2"] [data-play-seg]'));
+    await page.waitForTimeout(500);
+    const ph = await page.evaluate(() => SAT.state.cut.playhead);
+    check('playing a Cleaned clip moves the red playhead through that clip', ph > truth[2][0] - 0.3 && ph < truth[2][1] + 0.3, ph.toFixed(2));
+    await page.click('label:has(> input[name="hear-mode"][value="original"])');
+    await page.waitForTimeout(1800); // let the clip finish playing
+    await page.evaluate(() => { SAT.state.cut.selected = 0; SAT.state.cut.playhead = 3.9; });
+    await page.click('#btn-play');
+    await page.waitForTimeout(600);
+    const followed = await page.evaluate(() => SAT.state.cut.selected);
+    await page.click('#btn-play');
+    check('while the recording plays, the clip under the playhead is selected in the list', followed === 1, String(followed));
+
     // ---------- a clip that does not fit its text ----------
     await page.click('#names-toggle').catch(() => {}); // open step 1 if folded
     if (await page.isHidden('#sentences')) await page.click('#names-toggle');

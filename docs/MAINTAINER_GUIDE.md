@@ -212,6 +212,11 @@ speech level (90th percentile).
   also go full width. Rows switch `.seg-main` to a grid: ID | sentence | labels. The choice is kept in localStorage
   (`slang-audio-tool:v1:wide`). In every layout, a row's labels sit on their own line (`.seg-tags`), so rows never
   overflow sideways.
+- **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
+  only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
+  { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim
+  silence*, which shortens the start). During whole-recording play, `followPlayback()` selects the clip under the
+  playhead (skipped while typing in a box).
 - Tests: `tests/text.test.js` builds real `.docx` files (a table, and paragraphs) and a recording with a comma pause
   and a short sentence pause that pause-only cutting gets wrong, then checks the upload, cutting, IDs, side-by-side
   display, fit labels, checking and export.
