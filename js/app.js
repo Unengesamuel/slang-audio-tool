@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.21.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.22.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -86,6 +86,7 @@
       refit: true, // fixing where a clip ends re-fits the clips after it to their sentences
     },
     sentences: [], // [{text, lang}]
+    problems: [], // "Clips to fix": [{ name, text, recording, project, start, end, reason, note, date }]
     rerecord: [], // "To record again": [{ id, text, recording, date }] — sentences marked "Not in the recording"
 
     // How clips get their names: 'sentences' (from the list) or 'sequence' (ANI_6051, ANI_6052, …)
@@ -112,6 +113,7 @@
       saveTimer = null;
       saved.settings = S.settings;
       saved.rerecord = S.rerecord;
+      saved.problems = S.problems;
       saved.sentencesText = $('sentences').value;
       saved.defaultLang = $('default-lang').value;
       saved.languages = $('languages').value;
@@ -149,19 +151,20 @@
   const serializeSeg = (s) => ({
     start: s.start, end: s.end, forced: !!s.forced, name: s.name, lang: s.lang,
     customName: !!s.customName, customLang: !!s.customLang, folderLang: s.folderLang || '', source: s.source || '', fileIndex: s.fileIndex,
-    reviewed: !!s.reviewed, edited: !!s.edited,
+    reviewed: !!s.reviewed, edited: !!s.edited, problem: s.problem || null,
   });
   function projectState() {
     const c = S.cut;
     return {
       segments: c.segments.map(serializeSeg), selected: c.selected, playhead: c.playhead,
       viewStart: c.viewStart, viewDur: c.viewDur, noise: c.noise, sliceTarget: $('slice-target').value,
+      notes: c.notes || '',
     };
   }
   function projectSummary() {
     const c = S.cut;
     const duration = c.batch ? c.segments.reduce((sum, s) => sum + (s.end - s.start), 0) : c.duration;
-    return { clipCount: c.segments.length, duration };
+    return { clipCount: c.segments.length, duration, notes: (c.notes || '').slice(0, 300) };
   }
   function setSaveStatus(kind) {
     const el = S.cut.batch ? $('batch-save-status') : $('save-status');
@@ -220,6 +223,7 @@
       if (c.noise) $('noise-info').textContent = `Custom: ${fmt(c.noise.start)} – ${fmt(c.noise.end)} is used as the noise sample.`;
     }
     $('slice-target').value = state.sliceTarget || '';
+    S.cut.notes = state.notes || '';
   }
 
   const fmtBytes = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? Math.round(b / 1e6) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB');
@@ -324,6 +328,7 @@
           <div class="recent-main">
             <div class="recent-name" title="${esc(p.title ? p.title + ' — file: ' + p.name : p.name)}">${esc(projectTitle(p))}</div>
             <div class="recent-meta">${p.kind === 'folder' ? 'Folder of clips · ' : ''}${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtLength(p.duration)} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
+            ${p.notes ? `<div class="recent-note" title="${esc(p.notes)}">📝 ${esc(p.notes)}</div>` : ''}
             ${pathLine(p.folderId)}
           </div>
           <button class="btn sm primary" data-resume>Continue</button>
@@ -1272,7 +1277,9 @@
       projectId: null, projectMarker: null,
     });
     resetHistory();
+    c.notes = '';
     if (project) restoreState(project.state);
+    renderNotes(true);
     $('cut-empty').hidden = true;
     $('recent').hidden = true;
     $('cut-editor').hidden = true;
@@ -1357,7 +1364,9 @@
       const prev = !project && saved.files && saved.files[c.key]; // older versions kept only clip positions
       const savedSegs = project ? project.state.segments || [] : prev ? prev.segments : [];
       c.segments = savedSegs.map((s) => Object.assign({}, s));
+      c.notes = '';
       if (project) restoreState(project.state);
+      renderNotes(true);
       $('cut-editor').hidden = false;
       setNamesFolded(namesConfigured());
       S.cut.finished = false;
@@ -1570,7 +1579,7 @@
           <span class="seg-main">
             <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
             ${(() => { const t = sentenceText(i); return t && t !== s.name ? `<span class="seg-text">${esc(t)}</span>` : ''; })()}
-            <span class="seg-tags">${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}${qualityTag(s._q)}${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}</span>
+            <span class="seg-tags">${s.problem ? `<span class="tag problem" title="${esc(s.problem.reason + (s.problem.note ? ': ' + s.problem.note : ''))}">${icon('flag')} problem</span>` : ''}${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}${qualityTag(s._q)}${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}</span>
           </span>
           <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
           <button class="rev-btn" data-review="${i}" aria-pressed="${!!s.reviewed}" title="${s.reviewed ? 'Checked — click to undo' : 'Mark as checked'}" aria-label="Clip ${i + 1} checked">${icon('check')}</button>
@@ -1582,6 +1591,7 @@
     const seg = c.segments[c.selected];
     $('seg-panel').hidden = !seg;
     $('review-row').hidden = !seg;
+    renderProblemBox(seg);
     $('refit-row').hidden = !(seg && !c.batch && S.sentences.length === c.segments.length && c.segments.length > 1);
     if (seg) {
       $('seg-title').textContent = 'Clip ' + (c.selected + 1);
@@ -1854,6 +1864,124 @@
   S.rerecord = Array.isArray(saved.rerecord) ? saved.rerecord : [];
   renderRerecord();
 
+  // ---- notes about the recording (one per recording, saved with its project)
+  /** opened = a recording was just opened: the box shows only if it has notes. */
+  function renderNotes(opened) {
+    const notes = S.cut.notes || '';
+    if (opened) $('rec-notes').hidden = !notes.trim();
+    if ($('rec-notes-text').value !== notes) $('rec-notes-text').value = notes;
+    const head = S.cut.batch ? $('cut-batch') : $('cut-head');
+    if ($('rec-notes').parentElement !== head) head.appendChild($('rec-notes'));
+    if (notes.trim()) $('rec-notes').hidden = false; // notes are shown when there are some
+    document.querySelectorAll('[data-notes]').forEach((b) => {
+      b.classList.toggle('has-notes', !!notes.trim());
+      b.setAttribute('aria-expanded', String(!$('rec-notes').hidden));
+      b.innerHTML = icon('note') + (notes.trim() ? ' Notes ✓' : ' Notes');
+    });
+  }
+  document.querySelectorAll('[data-notes]').forEach((b) => b.addEventListener('click', () => {
+    renderNotes();
+    $('rec-notes').hidden = !$('rec-notes').hidden;
+    renderNotes();
+    if (!$('rec-notes').hidden) $('rec-notes-text').focus();
+  }));
+  $('rec-notes-text').addEventListener('input', (e) => {
+    S.cut.notes = e.target.value;
+    document.querySelectorAll('[data-notes]').forEach((b) => { b.classList.toggle('has-notes', !!S.cut.notes.trim()); b.innerHTML = icon('note') + (S.cut.notes.trim() ? ' Notes ✓' : ' Notes'); });
+    save();
+  });
+
+  // ---- "Clips to fix": clips reported with a problem (noise, a wrong word, …), from all recordings
+  function renderProblemBox(seg) {
+    const box = $('seg-problem');
+    box.hidden = !seg;
+    if (!seg) return;
+    const p = seg.problem;
+    box.classList.toggle('reported', !!p);
+    $('seg-problem-label').textContent = p ? `Problem: ${p.reason}${p.note ? ' — ' + p.note : ''}` : 'Report a problem';
+    if (box.dataset.for !== String(S.cut.selected) + '|' + (p ? 1 : 0)) {
+      box.dataset.for = String(S.cut.selected) + '|' + (p ? 1 : 0);
+      $('seg-problem-reason').value = p ? p.reason : 'Background noise';
+      $('seg-problem-note').value = p ? p.note : '';
+      if (!p) box.open = false;
+    }
+    $('seg-problem-save').textContent = p ? 'Update' : 'Add to “Clips to fix”';
+    $('seg-problem-clear').hidden = !p;
+  }
+  const problemKey = (x) => (x.project || x.recording) + '|' + x.name + '|' + x.start.toFixed(2);
+  function setProblem(seg, problem) {
+    const c = S.cut, i = c.segments.indexOf(seg);
+    checkpoint();
+    const old = seg.problem && S.problems.findIndex((x) => x.key === seg.problem.key);
+    if (old != null && old >= 0) S.problems.splice(old, 1);
+    if (problem) {
+      const item = {
+        name: seg.name || `Clip ${i + 1}`, text: sentenceText(i) || '', recording: recordingName(), project: c.projectId || '',
+        start: seg.start, end: seg.end, reason: problem.reason, note: problem.note, date: new Date().toISOString().slice(0, 10),
+      };
+      item.key = problemKey(item);
+      seg.problem = { reason: problem.reason, note: problem.note, key: item.key };
+      S.problems.push(item);
+    } else seg.problem = null;
+    renderSegments(); renderProblems(); save();
+  }
+  $('seg-problem-save').addEventListener('click', () => {
+    const seg = S.cut.segments[S.cut.selected];
+    if (!seg) return;
+    setProblem(seg, { reason: $('seg-problem-reason').value, note: $('seg-problem-note').value.trim() });
+    $('seg-problem').open = false;
+    toast('Added to “Clips to fix” (under the clips).');
+  });
+  $('seg-problem-clear').addEventListener('click', () => {
+    const seg = S.cut.segments[S.cut.selected];
+    if (seg) setProblem(seg, null);
+  });
+  function renderProblems() {
+    const n = S.problems.length;
+    $('problems').hidden = !n;
+    $('problems-count').textContent = n;
+    $('problems-list').innerHTML = S.problems.map((x, i) => `<li>
+        <span class="rr-main"><span class="rr-id">${esc(x.name)}</span> <span class="rr-reason">${esc(x.reason)}</span>${x.note ? ` — ${esc(x.note)}` : ''}
+        ${x.text && x.text !== x.name ? `<span class="rr-from">“${esc(x.text)}”</span>` : ''}
+        <span class="rr-from">${esc(x.recording)} · ${fmt(x.start)}–${fmt(x.end)} · ${esc(x.date)}</span></span>
+        <button class="icon-btn" type="button" data-pb-remove="${i}" title="Remove from the list (e.g. when it has been fixed)" aria-label="Remove ${esc(x.name)} from the list">${icon('x')}</button>
+      </li>`).join('');
+  }
+  function problemsMessage() {
+    const groups = new Map();
+    for (const x of S.problems) { if (!groups.has(x.recording)) groups.set(x.recording, []); groups.get(x.recording).push(x); }
+    let out = `${S.problems.length === 1 ? 'This clip needs' : `These ${S.problems.length} clips need`} fixing:\n`;
+    for (const [rec, items] of groups) {
+      out += `\n${rec ? `From ${rec}:\n` : ''}`;
+      items.forEach((x, i) => (out += `${i + 1}. ${x.name} (${fmt(x.start)}–${fmt(x.end)}) — ${x.reason}${x.note ? ': ' + x.note : ''}${x.text && x.text !== x.name ? ` — “${x.text}”` : ''}\n`));
+    }
+    return out.trim() + '\n';
+  }
+  $('problems-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pb-remove]');
+    if (!b) return;
+    const [x] = S.problems.splice(+b.dataset.pbRemove, 1);
+    const seg = x && S.cut.segments.find((s) => s.problem && s.problem.key === x.key);
+    if (seg) { seg.problem = null; renderSegments(); }
+    renderProblems(); save();
+  });
+  $('pb-copy').addEventListener('click', async () => {
+    toast((await copyText(problemsMessage())) ? 'Copied — paste it into WhatsApp, an email or a message to your team.' : 'Could not copy. Use “Download CSV” instead.', 5000);
+  });
+  $('pb-csv').addEventListener('click', () => {
+    const rows = [['Clip', 'Problem', 'Note', 'Sentence', 'Recording', 'Start', 'End', 'Date'],
+      ...S.problems.map((x) => [x.name, x.reason, x.note, x.text, x.recording, x.start.toFixed(2), x.end.toFixed(2), x.date])];
+    download(new Blob(['\ufeff' + SAT.csv.stringify(rows)], { type: 'text/csv' }), 'clips-to-fix.csv');
+  });
+  $('pb-clear').addEventListener('click', () => {
+    if (!S.problems.length || !confirm('Clear the “Clips to fix” list?')) return;
+    S.problems = [];
+    S.cut.segments.forEach((s) => (s.problem = null));
+    renderSegments(); renderProblems(); save();
+  });
+  S.problems = Array.isArray(saved.problems) ? saved.problems : [];
+  renderProblems();
+
   $('seg-sentence').addEventListener('click', (e) => { if (e.target.closest('[data-skip-sentence]')) removeSentence(S.cut.selected); });
 
   function deleteExtraAudio(d) {
@@ -1934,7 +2062,7 @@
   // Undo / redo: before every change to the clips, checkpoint() stores a copy of them.
   const history = { undo: [], redo: [] };
   const HISTORY_LIMIT = 200;
-  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected, text: $('sentences').value, rr: S.rerecord.map((x) => Object.assign({}, x)) });
+  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected, text: $('sentences').value, rr: S.rerecord.map((x) => Object.assign({}, x)), pb: S.problems.map((x) => Object.assign({}, x)) });
   function checkpoint() {
     history.undo.push(snapshot());
     if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
@@ -1949,6 +2077,7 @@
   function applySnapshot(snap) {
     if (snap.text != null && snap.text !== $('sentences').value) { $('sentences').value = snap.text; parseSentences(); }
     if (snap.rr) { S.rerecord = snap.rr.map((x) => Object.assign({}, x)); renderRerecord(); }
+    if (snap.pb) { S.problems = snap.pb.map((x) => Object.assign({}, x)); renderProblems(); }
     S.cut.segments = snap.segs.map((s) => Object.assign({}, s));
     S.cut.selected = Math.min(snap.sel, S.cut.segments.length - 1);
     syncAuto(); renderSegments(); drawWave(); save();
@@ -2339,6 +2468,7 @@
           q.level, q.issues.map((x) => x.label).join('; '), m ? m.speechDb.toFixed(1) : '', m ? m.snrDb.toFixed(1) : '']);
       }
       files.push({ path: 'metadata.csv', data: new TextEncoder().encode('﻿' + SAT.csv.stringify(meta)) });
+      if ((c.notes || '').trim()) files.push({ path: 'notes.txt', data: new TextEncoder().encode(c.notes.trim() + '\n') });
       busy('Building ZIP…', 1);
       await sleep(10);
       const zip = SAT.zip.makeZip(files);

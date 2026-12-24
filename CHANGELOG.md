@@ -3,6 +3,19 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.22.0 — 2026-12-24
+
+### Added
+- **Notes about a recording:** a **Notes** button in the file bar opens a box for notes on the whole recording (not a
+  clip). Saved with the recording, shown in *My work*, kept in project files, exported as `notes.txt`.
+- **Clips to fix:** *Report a problem* on any clip (background noise, wrong word / mispronounced, too quiet, cut
+  off, other, plus a note). The clip gets a *problem* label and goes on a separate **Clips to fix** list, from all
+  recordings, with *Copy list (to send)*, *Download CSV*, and remove when fixed. Undo works for it.
+- `tests/notes.test.js` (22 checks).
+
+### Fixed
+- The *Re-fit the next clips* switch sat on two lines in the side panel.
+
 ## 1.21.0 — 2026-12-24
 
 ### Added

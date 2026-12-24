@@ -231,6 +231,13 @@ speech level (90th percentile).
   settings, not in project files): `removeSentence` calls `addRerecord`. Undo snapshots include the list.
   `rerecordMessage()` builds the text for *Copy list* (grouped by recording); *Download CSV* writes
   `to-record-again.csv` (Sentence_ID, Sentence, Recording, Date).
+- **Clips to fix** (`#problems`, `S.problems`, kept in localStorage like *To record again*): `setProblem(seg, {reason,
+  note})` puts `seg.problem = { reason, note, key }` on the clip (saved with the project) and an item `{ name, text,
+  recording, project, start, end, reason, note, date, key }` in the list. `key` links them, so removing either one
+  clears both. Undo snapshots include the list. `problemsMessage()` for *Copy*, `clips-to-fix.csv` for *Download*.
+- **Recording notes** (`#rec-notes`, `S.cut.notes`): stored in the project state (`projectState().notes`, so also in
+  `.slangaudio` files) and in the project summary (first 300 characters, shown in *My work*). `renderNotes()` moves
+  the box into the visible file bar (`#cut-head` or `#cut-batch`). The clip export adds `notes.txt`.
 - **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
   only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
   { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim
@@ -418,7 +425,7 @@ npx playwright install chromium      # once
 npm test
 ```
 
-`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/text.test.js` (text upload, cutting to match the text, review), `tests/library.test.js` (folders in My work, including the database upgrade), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
+`npm test` runs `tests/smoke.test.js` (main workflows, Airtable), `tests/quality.test.js` (quality checks), `tests/text.test.js` (text upload, cutting to match the text, review), `tests/notes.test.js` (recording notes, clips to fix), `tests/library.test.js` (folders in My work, including the database upgrade), `tests/projectfile.test.js` (moving work between two simulated devices) and `tests/editor.test.js` (saving and continuing,
 undo/redo, split/join, zoom, overview, pinch and one-finger scroll, speed/loop, Original/Cleaned, echo reduction).
 Shared helpers are in `tests/helpers.js`. `SAT.state` exposes the app state to tests (and to the browser console).
 

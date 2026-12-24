@@ -23,6 +23,8 @@
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zm0 0v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4m0 0h11l-2 4 2 4H5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10l4 4v12H5z"/><path d="M8 11h8M8 15h6"/></g></symbol>
       <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></g></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
@@ -155,9 +157,17 @@
           </div>
         </div>
         <div class="head-actions">
+          <button class="btn sm notes-btn" type="button" data-notes aria-expanded="false" title="Your notes about this recording"><svg class="i"><use href="#i-note"/></svg> Notes</button>
           <button class="icon-btn" type="button" data-work-menu title="More" aria-label="More: replace recording, save project file"><svg class="i"><use href="#i-more"/></svg></button>
         </div>
       </div>
+      </div>
+
+      <!-- notes about the recording (moved into whichever file bar is showing) -->
+      <div id="rec-notes" class="rec-notes" hidden>
+        <label for="rec-notes-text">Notes about this recording</label>
+        <textarea id="rec-notes-text" rows="3" placeholder="What you think of this recording, or what needs to be done or changed — e.g. “Speaker 2 is too far from the mic; ask Ter to redo sentences 40–55.”"></textarea>
+        <p class="hint">Saved with this recording (and in project files and exports as notes.txt).</p>
       </div>
 
       <div id="cut-batch" class="panel batch-head" hidden>
@@ -170,6 +180,7 @@
           </div>
         </div>
         <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
+        <button class="btn sm notes-btn" type="button" data-notes aria-expanded="false" title="Your notes about these clips"><svg class="i"><use href="#i-note"/></svg> Notes</button>
         <button class="icon-btn" type="button" data-work-menu title="More" aria-label="More: save project file"><svg class="i"><use href="#i-more"/></svg></button>
       </div>
 
@@ -388,6 +399,25 @@
               <label>Language<input id="seg-lang" type="text" list="lang-list" spellcheck="false"></label>
             </div>
             <div id="seg-sentence" class="seg-sentence" hidden></div>
+            <details id="seg-problem" class="seg-problem">
+              <summary><svg class="i"><use href="#i-flag"/></svg> <span id="seg-problem-label">Report a problem</span></summary>
+              <div class="fields">
+                <label>What is wrong?
+                  <select id="seg-problem-reason">
+                    <option>Background noise</option>
+                    <option>Wrong word / mispronounced</option>
+                    <option>Too quiet</option>
+                    <option>Cut off</option>
+                    <option>Other</option>
+                  </select>
+                </label>
+                <label>Note (optional)<input id="seg-problem-note" type="text" placeholder="e.g. a car passes at the end"></label>
+              </div>
+              <div class="rr-actions">
+                <button id="seg-problem-save" class="btn sm primary" type="button">Add to “Clips to fix”</button>
+                <button id="seg-problem-clear" class="btn sm ghost danger" type="button" hidden>Problem fixed — remove</button>
+              </div>
+            </details>
             <p id="seg-source" class="hint seg-source" hidden></p>
             <div id="seg-quality" class="quality-box" hidden></div>
             <div class="edges" id="seg-edges">
@@ -437,6 +467,17 @@
               <button id="rr-copy" class="btn sm primary" type="button">Copy list (to send)</button>
               <button id="rr-csv" class="btn sm" type="button"><svg class="i"><use href="#i-download"/></svg> Download CSV</button>
               <button id="rr-clear" class="btn sm ghost danger" type="button">Clear list</button>
+            </div>
+          </details>
+
+          <details id="problems" class="rerecord problems" open hidden>
+            <summary><svg class="i"><use href="#i-flag"/></svg> Clips to fix <span id="problems-count" class="count"></span></summary>
+            <p class="hint">Clips you reported a problem with, from all your recordings.</p>
+            <ol id="problems-list" class="rerecord-list"></ol>
+            <div class="rr-actions">
+              <button id="pb-copy" class="btn sm primary" type="button">Copy list (to send)</button>
+              <button id="pb-csv" class="btn sm" type="button"><svg class="i"><use href="#i-download"/></svg> Download CSV</button>
+              <button id="pb-clear" class="btn sm ghost danger" type="button">Clear list</button>
             </div>
           </details>
 
@@ -551,7 +592,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Cut to match the text (recommended)</h3>
-        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
+        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. A clip with noise or a wrong word? Open <b>Report a problem</b> in the clip editor: it goes on a separate <b>Clips to fix</b> list. Press <b>Notes</b> (top bar) to write notes about the whole recording; they are saved with it and exported as notes.txt. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
 
         <h3>2 · Name a folder of clips that are already cut</h3>
         <ol>

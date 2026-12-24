@@ -284,8 +284,26 @@ h3.step-title { align-items: center; gap: .5rem; }
 .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #csv-sheet-row { margin-bottom: .6rem; }
 .review-row { flex-wrap: wrap; }
-.refit-row { flex: 1 1 100%; display: flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); cursor: pointer; }
+.refit-row { flex: 1 1 100%; display: flex; flex-direction: row; justify-content: flex-start; text-align: left; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); cursor: pointer; }
 .seg-sentence .skip-sentence { display: block; margin-top: .35rem; padding: .2rem 0; font-size: .82rem; color: var(--danger, #b3261e); }
+/* notes about a recording, in the file bar */
+.rec-notes { flex: 1 1 100%; margin-top: .75rem; display: flex; flex-direction: column; gap: .3rem; }
+.rec-notes label { font-weight: 600; font-size: .88rem; }
+.rec-notes textarea { width: 100%; resize: vertical; min-height: 4.5rem; }
+.rec-notes .hint { margin: 0; }
+.work-head, .batch-head { flex-wrap: wrap; }
+.notes-btn.has-notes { border-color: var(--accent); color: var(--accent); }
+.recent-note { font-size: .8rem; color: var(--muted); margin-top: .15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* report a problem with a clip */
+.seg-problem { margin: .5rem 0; font-size: .88rem; }
+.seg-problem > summary { cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: .35rem; }
+.seg-problem.reported > summary { color: var(--danger, #b3261e); font-weight: 600; }
+.seg-problem .fields { margin: .5rem 0; grid-template-columns: 1fr; }
+.tag .i { width: .95em; height: .95em; vertical-align: -.12em; }
+.refit-row input { margin: 0; }
+.rerecord-list .rr-from { white-space: normal; }
+.problems .rr-reason { color: var(--danger, #b3261e); font-weight: 600; }
+.tag.problem { background: color-mix(in srgb, var(--danger, #b3261e) 14%, transparent); color: var(--danger, #b3261e); }
 /* "To record again": sentences marked as not in the recording */
 .rerecord { margin-top: 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .6rem .8rem; background: var(--surface-2, transparent); }
 .rerecord > summary { cursor: pointer; font-weight: 650; display: flex; align-items: center; gap: .45rem; }
@@ -618,9 +636,10 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
    The clip editor sits on the left, the list fills the rest; each row reads  # ▶ ID  sentence  labels  length ✓  */
 #tab-cut.wide-clips .clips-panel {
   display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); column-gap: 1.25rem; align-items: start;
-  grid-template-areas: "head head" "qbar qbar" "editor list" "review list" "rest list" "rr rr" "foot foot";
+  grid-template-areas: "head head" "qbar qbar" "editor list" "review list" "rest list" "rr rr" "pb pb" "foot foot";
 }
 #tab-cut.wide-clips .clips-panel > #rerecord { grid-area: rr; }
+#tab-cut.wide-clips .clips-panel > #problems { grid-area: pb; }
 #tab-cut.wide-clips .clips-panel > .panel-head { grid-area: head; }
 #tab-cut.wide-clips .clips-panel > #quality-bar { grid-area: qbar; }
 #tab-cut.wide-clips .clips-panel > #seg-panel { grid-area: editor; margin-top: 0; }

@@ -116,6 +116,18 @@ If you have the text of the recording (the sentences, with or without their IDs)
      recordings, with ID, sentence, recording and date. **Copy list (to send)** copies a ready message for your
      team (paste it into WhatsApp or an email); **Download CSV** saves it as a spreadsheet. Press × on an item once
      it has been recorded. The list stays in this browser until you clear it.
+   - **A clip with a problem** (background noise, a wrong word, too quiet, cut off…): select it, open **Report a
+     problem** in the clip editor, pick what is wrong, add a note if you like, and press **Add to “Clips to fix”**.
+     The clip gets a red *problem* label and goes on the **Clips to fix** list (separate from *To record again*),
+     with *Copy list (to send)* and *Download CSV* in the same way. When it's sorted, press **Problem fixed —
+     remove** (or × in the list).
+
+### Notes about a recording
+
+Press **Notes** in the bar at the top (next to the file name) to write what you think of the recording or what
+needs to be done or changed. Notes belong to the whole recording, not to a clip. They are saved with it, shown
+under the recording in **My work** (📝), included in project files, and exported as `notes.txt` in the ZIP. When a
+recording has notes, the button reads **Notes ✓** and the box opens by itself next time.
    - The waveform and the list stay **in sync**: selecting a clip in the list shows it on the waveform; playing a
      clip (Original or Cleaned) moves the red playhead through it; and while the whole recording plays, the clip
      being spoken is highlighted and the list scrolls along, so you can read its sentence as you listen.
