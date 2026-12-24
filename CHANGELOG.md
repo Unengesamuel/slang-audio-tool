@@ -3,6 +3,14 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.18.0 — 2026-12-24
+
+### Added
+- **Fixing one clip re-fits the rest to the text.** Changing where a clip ends (dragging, typing, ±, *Set to
+  playhead*) cuts the clips after it to their sentences again, from the new end. Checked ✓ and hand-adjusted clips
+  are never moved (re-fitting stops at the next one); names and ✓ marks are kept; one Undo restores everything.
+  The switch *Re-fit the next clips when I fix an end* turns it off.
+
 ## 1.17.0 — 2026-12-24
 
 ### Fixed

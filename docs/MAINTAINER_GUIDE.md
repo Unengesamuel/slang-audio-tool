@@ -212,6 +212,12 @@ speech level (90th percentile).
   also go full width. Rows switch `.seg-main` to a grid: ID | sentence | labels. The choice is kept in localStorage
   (`slang-audio-tool:v1:wide`). In every layout, a row's labels sit on their own line (`.seg-tags`), so rows never
   overflow sideways.
+- **Re-fit after an edit** (`refitAfter(seg)`): called by `setEdge('end')` and by the end of an edge drag on the
+  waveform. When there is one clip per sentence (not batch) and `S.settings.refit` is on, it runs `alignToText` on
+  the audio from the clip's new end up to the next clip that is `reviewed` or `edited` (hand-adjusted; saved with
+  the project), or to the end of the recording, with those clips' sentences and the recording's threshold
+  (`c._thr`). It moves only those clips' start/end/forced (names and ✓ stay), inside the same undo step as the
+  edit. About 0.1 s for 200 clips.
 - **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
   only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
   { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim

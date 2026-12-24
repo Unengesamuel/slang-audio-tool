@@ -420,6 +420,9 @@
           <div id="review-row" class="review-row" hidden>
             <button id="seg-ok" class="btn primary" type="button" title="Mark this clip as checked and go to the next one (Enter)"><svg class="i"><use href="#i-check"/></svg> Looks right — next clip</button>
             <span class="hint desktop-only">or press <kbd>Enter</kbd></span>
+            <label id="refit-row" class="switch-line refit-row" hidden title="When you change where a clip ends, the clips after it are cut to their sentences again. Checked ✓ and hand-fixed clips are never moved.">
+              <input id="refit-on" type="checkbox" checked> Re-fit the next clips when I fix an end
+            </label>
           </div>
 
           <ol id="seg-list" class="list"></ol>
@@ -536,7 +539,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Cut to match the text (recommended)</h3>
-        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
+        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
 
         <h3>2 · Name a folder of clips that are already cut</h3>
         <ol>

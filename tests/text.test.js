@@ -169,6 +169,45 @@ fs.writeFileSync(oldDoc, 'not really');
     await page.click('#btn-play');
     check('while the recording plays, the clip under the playhead is selected in the list', followed === 1, String(followed));
 
+    // ---------- fixing one clip re-fits the clips after it ----------
+    const good = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    const fits = (segs, k) => segs[k][0] <= truth[k][0] + 0.02 && segs[k][1] >= truth[k][1] - 0.02 && (k === 0 || segs[k][0] > truth[k - 1][1]) && (k === 2 || segs[k][1] < truth[k + 1][0]);
+    const messUp = () => page.evaluate(() => { // clip 1 swallowed sentence 2, so clips 2 and 3 are out of line
+      const s = SAT.state.cut.segments;
+      Object.assign(s[0], { start: 0.35, end: 5.0, edited: false, reviewed: false });
+      Object.assign(s[1], { start: 5.1, end: 6.0, edited: false, reviewed: false });
+      Object.assign(s[2], { start: 6.0, end: 6.8, edited: false, reviewed: false });
+    });
+    await messUp();
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    check('the re-fit switch shows (on) when the clips match the text', await page.isVisible('#refit-on') && await page.isChecked('#refit-on'));
+    await page.fill('#seg-end', '3.2');
+    await page.press('#seg-end', 'Tab');
+    let after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('fixing where clip 1 ends re-fits clips 2 and 3 to their sentences', fits(after, 1) && fits(after, 2), JSON.stringify(after.map((p) => p.map((x) => x.toFixed(2)))));
+    check('…and says so', /re-fitted to the text/.test(await toastText()));
+    await page.click('#btn-undo');
+    after = await page.evaluate(() => SAT.state.cut.segments.map((s) => s[1] ? [s.start, s.end] : [s.start, s.end]));
+    check('one Undo puts all three back', after[0][1] === 5.0 && after[1][0] === 5.1 && after[2][0] === 6.0, JSON.stringify(after));
+    // a checked clip is never moved
+    await messUp();
+    await page.evaluate(() => { SAT.state.cut.segments[2].reviewed = true; });
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.fill('#seg-end', '3.2');
+    await page.press('#seg-end', 'Tab');
+    after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('a checked ✓ clip stays where it is; only the clips before it are re-fitted', after[2][0] === 6.0 && after[2][1] === 6.8 && after[1][0] > 3.2 && after[1][1] <= 6.0 && after[1][0] <= truth[1][0] + 0.02, JSON.stringify(after));
+    // switched off: nothing else moves
+    await messUp();
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.uncheck('#refit-on');
+    await page.fill('#seg-end', '3.2');
+    await page.press('#seg-end', 'Tab');
+    after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('with the switch off, only the edited clip changes', after[1][0] === 5.1 && after[2][0] === 6.0);
+    await page.check('#refit-on');
+    await page.evaluate((g) => SAT.state.cut.segments.forEach((s, k) => Object.assign(s, { start: g[k][0], end: g[k][1], edited: false, reviewed: false })), good);
+
     // ---------- a clip that does not fit its text ----------
     await page.click('#names-toggle').catch(() => {}); // open step 1 if folded
     if (await page.isHidden('#sentences')) await page.click('#names-toggle');

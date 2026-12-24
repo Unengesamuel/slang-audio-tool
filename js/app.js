@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.17.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.18.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -83,6 +83,7 @@
       rate: 16000, bits: 16, template: '{name}', underscores: false, folders: true,
       denoise: false, denoiseStrength: 18, highpass: true, trim: false, normalize: true, preview: false,
       dereverb: false, dereverbStrength: 'medium',
+      refit: true, // fixing where a clip ends re-fits the clips after it to their sentences
     },
     sentences: [], // [{text, lang}]
     // How clips get their names: 'sentences' (from the list) or 'sequence' (ANI_6051, ANI_6052, …)
@@ -145,7 +146,7 @@
   const serializeSeg = (s) => ({
     start: s.start, end: s.end, forced: !!s.forced, name: s.name, lang: s.lang,
     customName: !!s.customName, customLang: !!s.customLang, folderLang: s.folderLang || '', source: s.source || '', fileIndex: s.fileIndex,
-    reviewed: !!s.reviewed,
+    reviewed: !!s.reviewed, edited: !!s.edited,
   });
   function projectState() {
     const c = S.cut;
@@ -1330,7 +1331,7 @@
       const c = S.cut;
       c.file = f;
       c.buffer = buffer;
-      c.samples = buffer.getChannelData(0);
+      c.samples = buffer.getChannelData(0); c._thr = null;
       c.sr = buffer.sampleRate;
       c.duration = buffer.duration;
       c.peaks = buildPeaks(c.samples);
@@ -1514,6 +1515,8 @@
     selectSegment(next, true);
     playSegment(next, true);
   }
+  $('refit-on').checked = S.settings.refit !== false;
+  $('refit-on').addEventListener('change', (e) => { S.settings.refit = e.target.checked; save(); });
   $('seg-ok').addEventListener('click', markCheckedAndNext);
 
   function renderQuality() {
@@ -1575,6 +1578,7 @@
     const seg = c.segments[c.selected];
     $('seg-panel').hidden = !seg;
     $('review-row').hidden = !seg;
+    $('refit-row').hidden = !(seg && !c.batch && S.sentences.length === c.segments.length && c.segments.length > 1);
     if (seg) {
       $('seg-title').textContent = 'Clip ' + (c.selected + 1);
       if (document.activeElement !== $('seg-name')) $('seg-name').value = seg.name;
@@ -1696,11 +1700,45 @@
     if (edge === 'start') seg.start = clamp(value, 0, seg.end - 0.05);
     else seg.end = clamp(value, seg.start + 0.05, c.duration);
     seg.forced = false; // the user has checked/adjusted it
+    seg.edited = true;
     sortSegments();
+    if (edge === 'end') refitAfter(seg);
     syncAuto();
     renderSegments();
     drawWave();
     save();
+  }
+
+  /**
+   * After the end of a clip is fixed by hand, cut the clips after it to their sentences again (text-guided, on the
+   * audio after the new end). Clips that are checked ✓ or were adjusted by hand stay put: re-fitting stops at the
+   * next one of those. Only when there is one clip per sentence (the clips were cut to the text). Part of the same
+   * undo step as the edit itself.
+   */
+  function refitAfter(seg) {
+    const c = S.cut;
+    if (S.settings.refit === false || c.batch || !c.samples || S.sentences.length !== c.segments.length) return 0;
+    const i = c.segments.indexOf(seg);
+    if (i < 0 || i >= c.segments.length - 1) return 0;
+    let j = i + 1;
+    while (j < c.segments.length && !c.segments[j].reviewed && !c.segments[j].edited) j++;
+    const n = j - (i + 1);
+    if (!n) return 0;
+    const from = seg.end, to = j < c.segments.length ? c.segments[j].start : c.duration;
+    if (to - from < n * 0.2) return 0; // no room: leave them for the user
+    if (c._thr == null) c._thr = SAT.audio.suggestThreshold(c.samples, c.sr);
+    const part = c.samples.subarray(Math.floor(from * c.sr), Math.min(c.samples.length, Math.ceil(to * c.sr)));
+    const weights = S.sentences.slice(i + 1, j).map((x) => SAT.audio.textWeight(x.text));
+    const r = SAT.audio.alignToText(part, c.sr, weights, { pad: +$('split-pad').value || 0.15, thresholdDb: c._thr });
+    if (r.clips.length !== n) return 0;
+    r.clips.forEach((x, k) => {
+      const s = c.segments[i + 1 + k];
+      s.start = clamp(from + x.start, from, to);
+      s.end = clamp(from + x.end, s.start + 0.05, to);
+      s.forced = !!x.weak;
+    });
+    toast(`The next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted to the text after ${seg.name || 'this clip'}. (Undo puts them back.)`, 5000);
+    return n;
   }
   $('seg-start').addEventListener('change', (e) => setEdge('start', parseFloat(e.target.value)));
   $('seg-end').addEventListener('change', (e) => setEdge('end', parseFloat(e.target.value)));
@@ -2696,9 +2734,12 @@
     const x = e.clientX - rect.left;
     const moved = Math.abs(x - d.x0) > (e.pointerType === 'touch' ? 8 : 5);
     if (d.mode === 'edge') {
-      if (d.seg.start === d.orig.start && d.seg.end === d.orig.end) { history.undo.pop(); renderHistory(); } // nothing changed
-      else d.seg.forced = false;
-      sortSegments(); syncAuto(); renderSegments(); save();
+      const changed = !(d.seg.start === d.orig.start && d.seg.end === d.orig.end);
+      if (!changed) { history.undo.pop(); renderHistory(); } // nothing changed
+      else { d.seg.forced = false; d.seg.edited = true; }
+      sortSegments();
+      if (changed && d.which === 'end') refitAfter(d.seg);
+      syncAuto(); renderSegments(); save();
     } else if (d.mode === 'pan' && moved) {
       // just scrolled
     } else if (moved) {
