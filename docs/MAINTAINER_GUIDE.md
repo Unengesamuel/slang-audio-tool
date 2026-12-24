@@ -218,6 +218,12 @@ speech level (90th percentile).
   the project), or to the end of the recording, with those clips' sentences and the recording's threshold
   (`c._thr`). It moves only those clips' start/end/forced (names and ✓ stay), inside the same undo step as the
   edit. About 0.1 s for 200 clips.
+- **Delete with text** (`deleteExtraAudio(d)`, from `deleteSegment`): with one clip per sentence, a deleted clip is
+  audio that isn't in the text (a repeat). Sentences d … J-1 (J = next `reviewed`/`edited` clip) are fitted with
+  `fitSentences()` into the audio between the deleted clip's end and clip J. The clip objects are reused, plus one
+  new one, so positions (and so names) stay right. With no speech left after it, the clip is simply deleted and
+  the toast says the last sentence has no clip. `fitSentences()` refuses to make clips out of silence; `refitAfter`
+  uses it too.
 - **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
   only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
   { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim

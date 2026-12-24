@@ -3,6 +3,17 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.19.0 — 2026-12-24
+
+### Changed
+- **Deleting a clip when the clips match the text** now means "this audio is not in the text" (e.g. a sentence
+  said twice). The audio is dropped, but no sentence is lost: the clips after it are re-fitted so every sentence
+  keeps its clip (checked ✓ and hand-fixed clips stay put). Before, every later clip moved up and got the wrong
+  sentence. One Undo brings it back.
+
+### Fixed
+- Re-fitting never makes clips out of silence (e.g. after the last spoken sentence).
+
 ## 1.18.0 — 2026-12-24
 
 ### Added

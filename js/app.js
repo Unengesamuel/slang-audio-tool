@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.18.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.19.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -1431,6 +1431,7 @@
   function deleteSegment(i) {
     if (i < 0 || !S.cut.segments[i]) return;
     checkpoint();
+    if (deleteExtraAudio(i)) return;
     S.cut.segments.splice(i, 1);
     S.cut.selected = Math.min(i, S.cut.segments.length - 1);
     syncAuto();
@@ -1715,6 +1716,63 @@
    * next one of those. Only when there is one clip per sentence (the clips were cut to the text). Part of the same
    * undo step as the edit itself.
    */
+  /**
+   * Clips cut to the text, one per sentence: deleting a clip means "this audio is not in the text" (a repeated
+   * sentence, a cough, chatter). The audio is dropped but no sentence is lost: the sentences from this clip on are
+   * fitted again to the audio after it, up to the next checked ✓ or hand-adjusted clip (one clip more there makes up
+   * for the deleted one). Returns false when it doesn't apply (then the clip is simply deleted).
+   */
+  /**
+   * Text-guided cutting of sentences a … b-1 into the recording between `from` and `to` (seconds). Clip times are
+   * relative to `from`. [] when there is not enough speech there for them (no clips are made out of silence).
+   */
+  function fitSentences(from, to, a, b) {
+    const c = S.cut, n = b - a;
+    if (n <= 0 || to - from < n * 0.2) return [];
+    if (c._thr == null) c._thr = SAT.audio.suggestThreshold(c.samples, c.sr);
+    const part = c.samples.subarray(Math.floor(from * c.sr), Math.min(c.samples.length, Math.ceil(to * c.sr)));
+    const db = SAT.audio.frameDb(part, c.sr, 0.01);
+    let speech = 0;
+    for (let k = 0; k < db.length; k++) if (db[k] > c._thr) speech += 0.01;
+    if (speech < n * 0.2) return [];
+    const weights = S.sentences.slice(a, b).map((x) => SAT.audio.textWeight(x.text));
+    const r = SAT.audio.alignToText(part, c.sr, weights, { pad: +$('split-pad').value || 0.15, thresholdDb: c._thr });
+    return r.clips.length === n ? r.clips : [];
+  }
+
+  function deleteExtraAudio(d) {
+    const c = S.cut, segs = c.segments, N = segs.length;
+    if (c.batch || !c.samples || S.sentences.length !== N || N < 2) return false;
+    const del = segs[d];
+    let J = d + 1;
+    while (J < N && !segs[J].reviewed && !segs[J].edited) J++;
+    const count = J - d; // sentences d … J-1 go into the audio after the deleted clip
+    const from = del.end, to = J < N ? segs[J].start : c.duration;
+    const clips = fitSentences(from, to, d, J);
+    if (clips.length !== count) {
+      // no room for them after it (e.g. the last clip): delete it; the last sentence is left without a clip
+      segs.splice(d, 1);
+      c.selected = Math.min(d, segs.length - 1);
+      syncAuto(); renderSegments(); drawWave(); save();
+      toast(`Clip deleted. There is no more speech after it, so the last sentence (${S.sentences[N - 1].id || S.sentences[N - 1].text}) now has no clip.`, 7000);
+      return true;
+    }
+    const reuse = segs.slice(d + 1, J);
+    const fresh = clips.map((x, k) => {
+      const s = reuse[k] || { name: '', lang: '', customName: false, customLang: false };
+      s.start = clamp(from + x.start, from, to);
+      s.end = clamp(from + x.end, s.start + 0.05, to);
+      s.forced = !!x.weak;
+      return s;
+    });
+    segs.splice(d, count, ...fresh);
+    c.selected = d;
+    syncAuto(); renderSegments(); drawWave(); save();
+    scrollListTo(d);
+    toast(`Deleted the extra audio. ${count === 1 ? 'The next clip was' : `The next ${count} clips were`} re-fitted, so every sentence still has its clip. (Undo brings it back.)`, 7000);
+    return true;
+  }
+
   function refitAfter(seg) {
     const c = S.cut;
     if (S.settings.refit === false || c.batch || !c.samples || S.sentences.length !== c.segments.length) return 0;
@@ -1725,13 +1783,9 @@
     const n = j - (i + 1);
     if (!n) return 0;
     const from = seg.end, to = j < c.segments.length ? c.segments[j].start : c.duration;
-    if (to - from < n * 0.2) return 0; // no room: leave them for the user
-    if (c._thr == null) c._thr = SAT.audio.suggestThreshold(c.samples, c.sr);
-    const part = c.samples.subarray(Math.floor(from * c.sr), Math.min(c.samples.length, Math.ceil(to * c.sr)));
-    const weights = S.sentences.slice(i + 1, j).map((x) => SAT.audio.textWeight(x.text));
-    const r = SAT.audio.alignToText(part, c.sr, weights, { pad: +$('split-pad').value || 0.15, thresholdDb: c._thr });
-    if (r.clips.length !== n) return 0;
-    r.clips.forEach((x, k) => {
+    const clips = fitSentences(from, to, i + 1, j);
+    if (clips.length !== n) return 0;
+    clips.forEach((x, k) => {
       const s = c.segments[i + 1 + k];
       s.start = clamp(from + x.start, from, to);
       s.end = clamp(from + x.end, s.start + 0.05, to);

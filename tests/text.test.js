@@ -26,6 +26,10 @@ const sentences = [
 //   sentence 3: 5.22–6.66
 const truth = [[0.5, 3.06], [3.96, 4.92], [5.22, 6.66]];
 const speech = (t) => (t > 0.5 && t < 1.5) || (t > 2.0 && t < 3.06) || (t > 3.96 && t < 4.92) || (t > 5.22 && t < 6.66);
+// a second recording where sentence 2 is said twice: 5 takes for 4 sentences
+const takes = [[0.5, 1.6], [2.4, 3.0], [3.8, 4.4], [5.2, 6.4], [7.2, 8.0]];
+const recRepeat = path.join(TMP, 'repeat.wav');
+writeWav(recRepeat, 9, 16000, (t) => takes.some(([a, b]) => t > a && t < b));
 const rec = path.join(TMP, 'greetings.wav');
 writeWav(rec, 7.5, 16000, speech);
 
@@ -279,6 +283,36 @@ fs.writeFileSync(oldDoc, 'not really');
     await page.setInputFiles('#csv-file', oldDoc);
     await page.waitForFunction(() => /Old Word files/.test(document.getElementById('toast').textContent));
     check('an old .doc file gets a clear message', /save it as \.docx/.test(await toastText()));
+
+    // ---------- a sentence said twice: delete the repeat, every sentence keeps its clip ----------
+    await page.setInputFiles('#cut-file-2', recRepeat);
+    await page.waitForFunction(() => SAT.state.cut.duration > 8.5);
+    await idle();
+    if (await page.isHidden('#sentences')) await page.click('#names-toggle');
+    const inTake = (s, k) => s[0] <= takes[k][0] + 0.02 && s[1] >= takes[k][1] - 0.02 && s[1] - s[0] < takes[k][1] - takes[k][0] + 0.6;
+    await page.evaluate((tk) => { // the clips as they come out when the repeat is taken for sentence 3
+      const c = SAT.state.cut;
+      c.segments = tk.slice(0, 4).map(([a, b]) => ({ start: a - 0.15, end: b + 0.15, name: '', lang: '', customName: false, customLang: false }));
+      c.selected = 0;
+    }, takes);
+    await page.fill('#sentences', 'REP_1\tWe planted the maize early\nREP_2\tThank you\nREP_3\tThe rain came late this year\nREP_4\tGood night');
+    await page.click('#seg-list li[data-i="2"] .seg-name');
+    await page.click('#seg-delete');
+    let rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end, s.name]));
+    check('deleting the repeated take keeps 4 clips for the 4 sentences', rs.length === 4 && rs.map((s) => s[2]).join() === 'REP_1,REP_2,REP_3,REP_4', rs.map((s) => s[2]).join());
+    check('…and the clips after it move to the right takes', inTake(rs[0], 0) && inTake(rs[1], 1) && inTake(rs[2], 3) && inTake(rs[3], 4), JSON.stringify(rs.map((s) => [s[0].toFixed(2), s[1].toFixed(2)])));
+    check('…and it explains what happened', /every sentence still has its clip/.test(await toastText()));
+    await page.click('#btn-undo');
+    rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('Undo brings the deleted clip back', rs.length === 4 && inTake(rs[2], 2));
+    // deleting the last clip: nothing after it to fit
+    await page.click('#seg-list li[data-i="3"] .seg-name');
+    await page.click('#seg-delete');
+    rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('deleting the last clip moves it to the take after it', rs.length === 4 && inTake(rs[3], 4), JSON.stringify(rs));
+    await page.click('#seg-delete');
+    rs = await page.evaluate(() => SAT.state.cut.segments.length);
+    check('deleting a clip with no speech after it: deleted, and it says the last sentence has no clip', rs === 3 && /now has no clip/.test(await toastText()), await toastText());
 
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {
