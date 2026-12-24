@@ -196,7 +196,7 @@
           <div id="names-body" class="names-body">
 
           <div class="segmented" role="radiogroup" aria-label="Name clips from">
-            <label><input type="radio" name="name-mode" value="sentences" checked><span>Sentence list</span></label>
+            <label title="Name the clips with the IDs (or sentences) in your text list"><input type="radio" name="name-mode" value="sentences" checked><span>From text</span></label>
             <label><input type="radio" name="name-mode" value="sequence"><span>ID sequence</span></label>
             <label><input type="radio" name="name-mode" value="files"><span>File names</span></label>
           </div>
@@ -208,6 +208,10 @@
             <p id="seq-preview" class="seq-preview"></p>
             <p class="hint">Clip 1 gets this ID and each next clip counts up by one. Leading zeros are kept (ANI_0099 → ANI_0100).</p>
             <button id="seq-continue" class="link-btn" type="button" hidden></button>
+            <div id="seq-use-ids" class="use-ids" hidden>
+              <span>Your list below has its own IDs.</span>
+              <button id="seq-use-ids-btn" class="btn sm primary" type="button">Use the IDs from the list</button>
+            </div>
           </div>
 
           <div id="files-box" class="subpanel" hidden>
@@ -219,13 +223,14 @@
           <textarea id="sentences" rows="5" placeholder="One sentence per line, in the order they are spoken, e.g.&#10;Good morning&#10;How are you?&#10;&#10;With IDs (a tab between):&#10;ANI_6051  Good morning"></textarea>
           <div class="actions">
             <label class="btn primary file-btn">
-              <input id="csv-file" type="file" accept=".docx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-              <svg class="i"><use href="#i-upload"/></svg> Upload text (Word, CSV, TXT)
+              <input id="csv-file" type="file" accept=".xlsx,.xlsm,.docx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+              <svg class="i"><use href="#i-upload"/></svg> Upload text (Excel, Word, CSV, TXT)
             </label>
           </div>
-          <p class="hint">Upload the text of this recording — a Word table, an Airtable CSV export, or one sentence per line — or paste it above. If the text has IDs (e.g. <code>ANI_6051</code>), the clips are named with them. The app uses the text to cut the recording and shows each clip next to its sentence.</p>
+          <p class="hint">Upload the text of this recording — an Excel sheet, a Word table, an Airtable CSV export, or one sentence per line — or paste it above. If the text has IDs (e.g. <code>ANI_6051</code>), the clips are named with them. The app uses the text to cut the recording and shows each clip next to its sentence.</p>
           <div id="csv-map" class="subpanel" hidden>
             <p class="map-title">Which columns are which?</p>
+            <label id="csv-sheet-row" hidden>Sheet<select id="csv-sheet"></select></label>
             <div class="fields three">
               <label>ID column<select id="csv-id-col"></select></label>
               <label>Sentence column<select id="csv-name-col"></select></label>
@@ -520,7 +525,7 @@ tiv: tv, tiv</textarea>
           <li>On the start screen, press <b>Choose recording</b> (open a folder in <b>My work</b> first if you want it saved there). The open work is arranged as four steps: <b>1 Names → 2 Cut → 3 Check → 4 Finish</b>; tap a step at the top to jump to it.</li>
           <li>In step <b>1 Clip names</b>, choose how clips are named, then press <b>Done</b>:
             <ul>
-              <li><b>Sentence list</b> — paste your sentences from Airtable, one per line, in the order they are spoken (or import the CSV and pick the column).</li>
+              <li><b>From text</b> — upload an Excel sheet, Word table, CSV or TXT (pick the ID and sentence columns), or paste the sentences / IDs one per line, in the order they are spoken.</li>
               <li><b>ID sequence</b> — type the first sentence ID, e.g. <code>ANI_6051</code>. Clips are named ANI_6051, ANI_6052, ANI_6053… in order. After exporting, press <b>Continue from the last export</b> to carry on numbering in the next recording.</li>
             </ul>
           </li>
@@ -530,7 +535,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Cut to match the text (recommended)</h3>
-        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: a Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
+        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
 
         <h3>2 · Name a folder of clips that are already cut</h3>
         <ol>

@@ -3,6 +3,18 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.15.0 — 2026-12-24
+
+### Added
+- **Excel (.xlsx) upload** for the text: choose the sheet (when there are several) and the columns — e.g.
+  **A · Sentence_ID** and **B · English** — with a preview. Columns are shown with their letter.
+- **IDs only:** choose *(none — IDs only)* as the sentence column, or paste just IDs; the clips are named with them.
+- In **ID sequence** mode, a list that has its own IDs gets a **Use the IDs from the list** button.
+
+### Changed
+- The naming tab *Sentence list* is now called **From text** (IDs and/or sentences from your list).
+- Old `.xls` files get a clear "save as .xlsx or CSV" message.
+
 ## 1.14.0 — 2026-12-23
 
 ### Added

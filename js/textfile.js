@@ -1,7 +1,12 @@
-/* Reading sentence text from a file: Word (.docx), CSV / TSV, or plain text.
+/* Reading sentence text from a file: Excel (.xlsx), Word (.docx), CSV / TSV, or plain text.
 
-   read(file) → { kind: 'table', rows: [[cell, …], …] }   (a Word table, or a CSV/TSV — the first row may be a header)
+   read(file) → { kind: 'table', rows: [[cell, …], …] }   (an Excel sheet, a Word table, or a CSV/TSV — the first
+                                                              row may be a header)
+              | { kind: 'table', sheets: [{ name, rows }], rows }   (Excel with several sheets: rows = the first one)
               | { kind: 'lines', lines: ['…', …] }         (Word paragraphs or text lines, one sentence each)
+
+   Excel: an .xlsx file is a ZIP; xl/workbook.xml lists the sheets, xl/_rels/workbook.xml.rels says which file each
+   sheet is, xl/sharedStrings.xml holds the text cells, and xl/worksheets/sheetN.xml the cells themselves.
 
    Word: a .docx file is a ZIP; the text is in word/document.xml. If it holds tables, the biggest table is used
    (and any other tables with the same number of columns are added after it, e.g. a table split over pages).
@@ -61,11 +66,61 @@
     return { kind: 'lines', lines };
   }
 
+  // ---------------------------------------------------------------- Excel (.xlsx)
+  const allText = (el) => [...el.getElementsByTagName('*')].filter((n) => n.localName === 't').map((n) => n.textContent).join('');
+  const byLocal = (el, name) => [...el.getElementsByTagName('*')].filter((n) => n.localName === name);
+  /** "B12" → column index 1 */
+  function colIndex(ref) {
+    const letters = (String(ref).match(/^[A-Z]+/i) || ['A'])[0].toUpperCase();
+    let n = 0;
+    for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64);
+    return n - 1;
+  }
+  async function readXlsx(file) {
+    let entries;
+    try { entries = await SAT.zip.readZip(file, { inflate: true }); } catch (e) { throw new Error(/too old/.test(e.message) ? e.message : 'This Excel file could not be opened. Try saving it again in Excel, or save the sheet as CSV.'); }
+    const get = async (path) => { const e = entries.find((x) => x.path === path); return e ? new DOMParser().parseFromString(await e.blob.text(), 'application/xml') : null; };
+    const wb = await get('xl/workbook.xml');
+    if (!wb) throw new Error('This does not look like an Excel (.xlsx) file. (Old .xls files are not supported — save as .xlsx or CSV.)');
+    const rels = await get('xl/_rels/workbook.xml.rels');
+    const target = {};
+    if (rels) byLocal(rels, 'Relationship').forEach((r) => (target[r.getAttribute('Id')] = r.getAttribute('Target')));
+    const sst = await get('xl/sharedStrings.xml');
+    const strings = sst ? byLocal(sst, 'si').map(allText) : [];
+    const sheets = [];
+    for (const [i, sh] of byLocal(wb, 'sheet').entries()) {
+      const rid = [...sh.attributes].find((a) => a.localName === 'id' && /relationships/.test(a.namespaceURI || a.name));
+      let path = rid && target[rid.value] ? target[rid.value] : `worksheets/sheet${i + 1}.xml`;
+      path = path.replace(/^\//, '').replace(/^xl\//, '');
+      const ws = await get('xl/' + path);
+      if (!ws) continue;
+      const rows = [];
+      byLocal(ws, 'row').forEach((row) => {
+        const r = [];
+        byLocal(row, 'c').forEach((c) => {
+          const t = c.getAttribute('t');
+          const v = byLocal(c, 'v')[0];
+          let val = '';
+          if (t === 's') val = strings[+(v && v.textContent)] || '';
+          else if (t === 'inlineStr') val = allText(c);
+          else if (v) val = v.textContent; // numbers, booleans, formula results
+          r[colIndex(c.getAttribute('r') || '')] = String(val).trim();
+        });
+        for (let k = 0; k < r.length; k++) if (r[k] == null) r[k] = '';
+        if (r.some((x) => x)) rows.push(r);
+      });
+      if (rows.length) sheets.push({ name: sh.getAttribute('name') || 'Sheet ' + (i + 1), rows });
+    }
+    if (!sheets.length) throw new Error('This Excel file has no filled-in sheets.');
+    return { kind: 'table', sheets, rows: sheets[0].rows };
+  }
+
   async function read(file) {
     const name = (file.name || '').toLowerCase();
     if (/\.docx$/.test(name)) return readDocx(file);
     if (/\.doc$/.test(name)) throw new Error('Old Word files (.doc) cannot be read. Open it in Word and save it as .docx, then upload it again.');
-    if (/\.(xlsx|xls)$/.test(name)) throw new Error('Excel files cannot be read directly. Save the sheet as CSV (File → Save as → CSV), then upload that.');
+    if (/\.(xlsx|xlsm)$/.test(name)) return readXlsx(file);
+    if (/\.xls$/.test(name)) throw new Error('Old Excel files (.xls) cannot be read. Open it in Excel and save it as .xlsx (or CSV), then upload it again.');
     const text = (await file.text()).replace(/^\uFEFF/, '');
     if (/\.(csv|tsv)$/.test(name) || text.split(/\r?\n/, 1)[0].includes('\t')) {
       const rows = SAT.csv.parse(text);

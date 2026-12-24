@@ -65,6 +65,21 @@ const paraDocx = path.join(TMP, 'paragraphs.docx');
 fs.writeFileSync(paraDocx, docx(sentences.map(([, t]) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`).join('')));
 const txt = path.join(TMP, 'sentences.txt');
 fs.writeFileSync(txt, sentences.map(([, t]) => t).join('\n') + '\n');
+// ---------- a real Excel file (.xlsx): sheet 1 "Notes", sheet 2 "Agriculture" with Sentence_ID | English | Tiv ----------
+const xRows = [['Sentence_ID', 'English', 'Tiv'], ['AGR_001', 'Good morning to you all, my friends', 'Ula ...'], ['AGR_002', 'Thank you', 'Ha ...'], ['AGR_003', 'How are you today', 'U ...']];
+const shared = [...new Set(xRows.flat())];
+const si = (v) => shared.indexOf(v);
+const sheetXml = (rows) => `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows.map((r, i) =>
+  `<row r="${i + 1}">${r.map((v, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" t="s"><v>${si(v)}</v></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`;
+const xlsx = path.join(TMP, 'Agriculture sentences.xlsx');
+fs.writeFileSync(xlsx, zipDeflated([
+  ['[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'],
+  ['xl/workbook.xml', '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Notes" sheetId="1" r:id="rId1"/><sheet name="Agriculture" sheetId="2" r:id="rId2"/></sheets></workbook>'],
+  ['xl/_rels/workbook.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>'],
+  ['xl/sharedStrings.xml', `<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${[...shared, 'Recorded by the Agriculture team'].map((v) => `<si><t>${v}</t></si>`).join('')}</sst>`],
+  ['xl/worksheets/sheet1.xml', `<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>${shared.length}</v></c></row></sheetData></worksheet>`],
+  ['xl/worksheets/sheet2.xml', sheetXml(xRows)],
+]));
 const oldDoc = path.join(TMP, 'old.doc');
 fs.writeFileSync(oldDoc, 'not really');
 
@@ -86,8 +101,8 @@ fs.writeFileSync(oldDoc, 'not really');
     // ---------- upload the Word table ----------
     await page.setInputFiles('#csv-file', tableDocx);
     await page.waitForSelector('#csv-map:not([hidden])');
-    check('Word table: the ID column is recognised', (await page.$eval('#csv-id-col', (s) => s.selectedOptions[0].textContent)) === 'Sentence_ID');
-    check('Word table: the sentence column is recognised', (await page.$eval('#csv-name-col', (s) => s.selectedOptions[0].textContent)) === 'English');
+    check('Word table: the ID column is recognised', (await page.$eval('#csv-id-col', (s) => s.selectedOptions[0].textContent)) === 'A · Sentence_ID');
+    check('Word table: the sentence column is recognised', (await page.$eval('#csv-name-col', (s) => s.selectedOptions[0].textContent)) === 'B · English');
     const preview = await page.textContent('#csv-preview');
     check('a preview shows the first rows', /ANI_6051 · Good morning to you all, my friends/.test(preview), preview);
     await page.click('#csv-apply');
@@ -145,6 +160,37 @@ fs.writeFileSync(oldDoc, 'not really');
     const zipText = fs.readFileSync(zipPath, 'utf8');
     check('export: files are named with the IDs', zipNames(zipPath).filter((n) => n.endsWith('.wav')).join() === 'tiv/ANI_6051.wav,tiv/ANI_6052.wav,tiv/ANI_6053.wav');
     check('export: metadata.csv has each sentence next to its file', /tiv\/ANI_6052\.wav,Thank you,tiv/.test(zipText));
+
+    // ---------- Excel: choose the sheet and two columns (ID + sentence) ----------
+    await page.setInputFiles('#csv-file', xlsx);
+    await page.waitForSelector('#csv-map:not([hidden])');
+    check('Excel: the sheets are offered when there are several', await page.isVisible('#csv-sheet') && (await page.$$eval('#csv-sheet option', (o) => o.map((x) => x.textContent))).join(' | ') === 'Notes (1 rows) | Agriculture (4 rows)');
+    await page.selectOption('#csv-sheet', '1');
+    check('Excel: the ID column is recognised (with its column letter)', (await page.$eval('#csv-id-col', (s) => s.selectedOptions[0].textContent)) === 'A · Sentence_ID');
+    check('Excel: the sentence column is recognised', (await page.$eval('#csv-name-col', (s) => s.selectedOptions[0].textContent)) === 'B · English');
+    await page.click('#csv-apply');
+    const xNames = await page.$$eval('#seg-list li[data-i]', (els) => els.map((e) => e.querySelector('.seg-name').textContent + ' | ' + (e.querySelector('.seg-text') || { textContent: '' }).textContent));
+    check('Excel: clips are named with the IDs, side by side with the sentences', xNames.join(' / ') === 'AGR_001 | Good morning to you all, my friends / AGR_002 | Thank you / AGR_003 | How are you today', xNames.join(' / '));
+
+    // ---------- IDs only ----------
+    await page.setInputFiles('#csv-file', xlsx);
+    await page.waitForSelector('#csv-map:not([hidden])');
+    await page.selectOption('#csv-sheet', '1');
+    await page.selectOption('#csv-name-col', '-1');
+    const idPreview = await page.textContent('#csv-preview');
+    check('IDs only: the preview shows just the IDs', /AGR_001/.test(idPreview) && !/Good morning/.test(idPreview), idPreview);
+    await page.click('#csv-apply');
+    const idOnly = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
+    check('IDs only: clips are named with the IDs', idOnly.join() === 'AGR_001,AGR_002,AGR_003', idOnly.join());
+
+    // ---------- typing IDs while "ID sequence" is chosen: the app offers to use them ----------
+    await page.click('label:has(> input[name="name-mode"][value="sequence"])');
+    await page.fill('#seq-start', 'AGR_001');
+    await page.fill('#sentences', 'CUL_1386\nCUL_1387\nCUL_1388');
+    check('ID sequence + a list of IDs: "Use the IDs from the list" is offered', await page.isVisible('#seq-use-ids-btn'));
+    await page.click('#seq-use-ids-btn');
+    const used = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
+    check('…and then the clips get those IDs', used.join() === 'CUL_1386,CUL_1387,CUL_1388', used.join());
 
     // ---------- other text files ----------
     await page.setInputFiles('#csv-file', paraDocx);

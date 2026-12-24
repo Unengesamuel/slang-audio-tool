@@ -175,15 +175,21 @@ speech level (90th percentile).
 
 ### 3.3b Text: upload, text-guided cutting, side-by-side review
 
-- **Reading text** (`js/textfile.js`, `SAT.textFile.read(file)`): `.docx` is unzipped with `SAT.zip.readZip(file,
+- **Reading text** (`js/textfile.js`, `SAT.textFile.read(file)`): **`.xlsx`** is unzipped (inflate) and read from
+  `xl/workbook.xml` (sheet names) → `xl/_rels/workbook.xml.rels` (which file each sheet is) → `xl/sharedStrings.xml`
+  (text cells) → `xl/worksheets/sheetN.xml` (cells; `t="s"` shared text, `inlineStr`, numbers). It returns
+  `{ kind: 'table', sheets: [{ name, rows }], rows }`, and the picker shows a sheet choice (`#csv-sheet`) when
+  there are several. `.xls` gets a "save as .xlsx" message. `.docx` is unzipped with `SAT.zip.readZip(file,
   { inflate: true })` (deflate via the browser's `DecompressionStream`). `word/document.xml` is parsed with
   `DOMParser`: the biggest table (plus same-width tables, skipping a repeated header) becomes rows; otherwise every
   paragraph is a line. CSV/TSV use `SAT.csv.parse`; TXT gives lines. `.doc`/`.xls(x)` get a clear "save as" message.
 - **Column picker** (`#csv-map`, app.js "uploading the text"): guesses the ID column (header like *id/code/number*,
   or values that `looksLikeId`), the sentence column (header like *sentence/text/english/tiv*, or the longest text) and
-  the language column. It shows a preview and writes lines `ID⇥text[⇥lang]` into `#sentences`.
-- **Sentence list:** `parseSentences()` reads `text`, `text⇥lang`, or `ID⇥text[⇥lang]` (when the first part looks like
-  an ID) into `S.sentences = [{ id, text, lang }]`. In sentence-list mode a clip is named with `id` if there is one
+  the language column. Columns are labelled with their letter (*A · Sentence_ID*). The sentence column can be
+  *(none — IDs only)*. It shows a preview and writes lines `ID⇥text[⇥lang]` (or just `ID`) into `#sentences`.
+- **Sentence list** (naming mode `sentences`, shown as **From text**): `parseSentences()` reads `text`, `text⇥lang`,
+  `ID⇥text[⇥lang]` (when the first part looks like an ID), or a line that is only an ID, into
+  `S.sentences = [{ id, text, lang }]`. In ID-sequence mode, a list with IDs makes `#seq-use-ids` offer to switch. In sentence-list mode a clip is named with `id` if there is one
   (`nameFor`). `metadata.csv`'s `text` column always holds the sentence when there is one.
 - **Text-guided cutting** (`SAT.audio.alignToText(samples, sr, weights, opts)`): speech runs joined only across
   very short gaps (< 0.12 s); every remaining gap is a possible cut. Dynamic programming picks exactly one clip per

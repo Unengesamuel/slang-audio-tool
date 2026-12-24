@@ -74,14 +74,17 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 If you have the text of the recording (the sentences, with or without their IDs), let the app use it:
 
 1. Open the recording (**Choose recording**).
-2. In step **1 Clip names**, press **Upload text (Word, CSV, TXT)** and pick the file:
+2. In step **1 Clip names**, press **Upload text (Excel, Word, CSV, TXT)** and pick the file:
+   - **Excel (.xlsx)**: pick the **sheet** (if there are several) and the columns, e.g. **A · Sentence_ID** and
+     **B · English**. Old `.xls` files must first be saved as `.xlsx` (or CSV) in Excel.
    - **Word (.docx)**: a table (e.g. *Sentence_ID | English*) or one sentence per paragraph. Old `.doc` files must
      first be saved as `.docx` in Word.
    - **CSV / TSV**: e.g. *Download CSV* from Airtable.
    - **TXT**: one sentence per line.
 
    For a table, the app guesses which column is the **ID**, the **sentence** and (optionally) the **language**, and
-   shows the first rows so you can check. Change a column if needed, then press **Use these columns**. You can also
+   shows the first rows so you can check. Only have IDs? Choose **(none — IDs only)** as the sentence column: the
+   clips are then named with the IDs. Change a column if needed, then press **Use these columns**. You can also
    paste instead: one sentence per line, or *ID ⇥ sentence* (copied from Airtable).
 3. In step **2 Cut**, the button now says **Cut to match text**. Press it. The app cuts the recording into exactly one clip per sentence, choosing the pauses that best fit **how long each sentence is**. This gets it right much
    more often than pauses alone when the speaker pauses briefly between sentences or mid-sentence.
@@ -106,12 +109,13 @@ If you have the text of the recording (the sentences, with or without their IDs)
 2. On the start screen, open the folder in **My work** where it should be saved (optional), then press
    **Choose recording** under *Cut a long recording* (or drag the file onto the page).
 3. In step **1 Clip names**, choose how the clips should be named, then press **Done**:
-   - **ID sequence** (e.g. `ANI_6051`, `ANI_6052`, `ANI_6053`…): type the **first ID** for this recording. Each next clip
+   - **ID sequence** (e.g. `ANI_6051`, `ANI_6052`, `ANI_6053`…): type the **first ID** for this recording. (If your
+     list already has its own IDs, the app offers **Use the IDs from the list** — that switches to *From text*.) Each next clip
      counts up by one. Leading zeros are kept, so `ANI_0099` is followed by `ANI_0100`.
      - After you export, a link appears: **Continue from the last export: start at ANI_6064**. Press it before your
        next recording so numbering carries on.
      - Optional: also paste the sentences. They are then saved next to each ID in `metadata.csv`.
-   - **Sentence list:** paste the sentences from Airtable, one per line, **in the order they are spoken**.
+   - **From text** (called *Sentence list* before): paste the sentences (or IDs, or *ID ⇥ sentence*) from Airtable, one per line, **in the order they are spoken**.
      - In Airtable, click the first cell of the sentence column, Shift-click the last one, copy, and paste here.
      - Or in Airtable use **Download CSV**, then click **Import Airtable CSV** here and pick the column.
 4. Make the clips, either way:

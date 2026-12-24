@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.14.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.15.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -944,6 +944,7 @@
         if (parts.length >= 2 && looksLikeId(parts[0]) && parts[1] && !looksLikeId(parts[1])) {
           return { id: parts[0], text: parts[1], lang: parts[2] || '' };
         }
+        if (looksLikeId(parts[0]) && !parts.slice(1).some(Boolean)) return { id: parts[0], text: '', lang: '' }; // just an ID
         return { id: '', text: parts[0], lang: parts[1] || '' };
       });
     syncAuto();
@@ -968,14 +969,24 @@
       parseSentences(); renderSegments(); save();
       return toast(`Loaded ${S.sentences.length} sentences from ${f.name}.`);
     }
-    csvRows = data.rows;
-    if (!csvRows.length) return toast('That file looks empty.');
+    csvSheets = data.sheets || null;
+    $('csv-sheet-row').hidden = !csvSheets || csvSheets.length < 2;
+    if (csvSheets) $('csv-sheet').innerHTML = csvSheets.map((sh, i) => `<option value="${i}">${esc(sh.name)} (${sh.rows.length} rows)</option>`).join('');
+    showTable(data.rows);
+  });
+  let csvSheets = null;
+  $('csv-sheet').addEventListener('change', () => showTable(csvSheets[+$('csv-sheet').value].rows));
+  const colLetter = (i) => { let s = ''; for (i += 1; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
+  /** Fill the column picker for a table (an Excel sheet, a Word table or a CSV) and guess the columns. */
+  function showTable(rows) {
+    csvRows = rows;
+    if (!csvRows.length) return toast('That sheet looks empty.');
     const header = csvRows[0];
     const width = Math.max(...csvRows.map((r) => r.length));
-    const col = (i) => esc(header[i] || 'Column ' + (i + 1));
+    const col = (i) => esc(colLetter(i) + (header[i] ? ' · ' + header[i] : ''));
     const opts = Array.from({ length: width }, (_, i) => `<option value="${i}">${col(i)}</option>`).join('');
     $('csv-id-col').innerHTML = '<option value="-1">(no IDs)</option>' + opts;
-    $('csv-name-col').innerHTML = opts;
+    $('csv-name-col').innerHTML = '<option value="-1">(none — IDs only)</option>' + opts;
     $('csv-lang-col').innerHTML = '<option value="-1">(none — use default)</option>' + opts;
     // guess the columns: by their heading, else by what is in them
     const body = csvRows.slice(1);
@@ -986,8 +997,9 @@
     let textCol = byHead(/sentence|text|phrase|transcript|english|tiv|translation/i);
     if (textCol < 0 || textCol === idCol) {
       const avg = (i) => body.reduce((s, r) => s + (r[i] || '').length, 0) / Math.max(1, body.length);
-      textCol = Array.from({ length: width }, (_, i) => i).filter((i) => i !== idCol).sort((a, b) => avg(b) - avg(a))[0] ?? 0;
+      textCol = Array.from({ length: width }, (_, i) => i).filter((i) => i !== idCol).sort((a, b) => avg(b) - avg(a))[0] ?? -1;
     }
+    if (textCol >= 0 && share(textCol, (v) => v) < 0.3) textCol = -1; // an (almost) empty column is no sentence column
     const langCol = byHead(/^lang|language/i);
     $('csv-id-col').value = idCol;
     $('csv-name-col').value = textCol;
@@ -996,15 +1008,15 @@
     renderCsvPreview();
     $('csv-map').hidden = false;
     $('csv-map').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  });
+  }
   /** The table as sentence lines: "ID<TAB>text[<TAB>language]" or "text[<TAB>language]". */
   function csvLines() {
     const ic = +$('csv-id-col').value, nc = +$('csv-name-col').value, lc = +$('csv-lang-col').value;
     const clean = (v) => (v || '').replace(/[\t\r\n]+/g, ' ').trim();
     const rows = $('csv-header').checked ? csvRows.slice(1) : csvRows;
     return rows.map((r) => {
-      const id = ic >= 0 ? clean(r[ic]) : '', t = clean(r[nc]), l = lc >= 0 ? clean(r[lc]) : '';
-      if (!t) return '';
+      const id = ic >= 0 ? clean(r[ic]) : '', t = nc >= 0 ? clean(r[nc]) : '', l = lc >= 0 ? clean(r[lc]) : '';
+      if (!t) return id; // IDs only (or an empty row)
       return (id ? id + '\t' : '') + t + (l ? '\t' + l : '');
     }).filter(Boolean);
   }
@@ -1013,6 +1025,7 @@
     $('csv-preview').innerHTML = lines.slice(0, 3).map((l, i) => {
       const p = l.split('\t');
       const id = +$('csv-id-col').value >= 0 ? p.shift() : '';
+      if (!p.length) p.push('');
       return `<div>${i + 1}. ${id ? `<b>${esc(id)}</b> · ` : ''}${esc(p[0] || '')}${p[1] ? ` <span class="muted">(${esc(p[1])})</span>` : ''}</div>`;
     }).join('') + (lines.length > 3 ? `<div>… ${lines.length} sentences in all</div>` : '');
   }
@@ -1020,6 +1033,7 @@
   $('csv-cancel').addEventListener('click', () => ($('csv-map').hidden = true));
   $('csv-apply').addEventListener('click', () => {
     if (!csvRows) return;
+    if (+$('csv-id-col').value < 0 && +$('csv-name-col').value < 0) return toast('Choose an ID column, a sentence column, or both.');
     const lines = csvLines();
     $('sentences').value = lines.join('\n');
     $('csv-map').hidden = true;
@@ -1080,6 +1094,7 @@
     $('files-note').hidden = !files || S.cut.batch;
     $('batch-keep-names').hidden = files || !batchLooksNamed();
     $('seq-box').hidden = !seq;
+    $('seq-use-ids').hidden = !(seq && S.sentences.some((x) => x.id));
     $('sentences-note').hidden = !seq;
     const preview = $('seq-preview');
     const p = parseSeq(S.naming.start);
@@ -1113,6 +1128,12 @@
   $('seq-start').addEventListener('input', (e) => {
     S.naming.start = e.target.value.trim();
     syncAuto(); renderNaming(); renderSegments(); save();
+  });
+  $('seq-use-ids-btn').addEventListener('click', () => {
+    S.naming.mode = 'sentences';
+    document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === 'sentences'));
+    syncAuto(); renderNaming(); renderSegments(); save();
+    toast('Clips are now named with the IDs from your list.');
   });
   $('seq-continue').addEventListener('click', () => {
     $('seq-start').value = S.naming.start = S.naming.next;
@@ -2950,7 +2971,12 @@
     let t;
     if (S.naming.mode === 'sequence') t = parseSeq(S.naming.start) ? `ID sequence from ${S.naming.start}` : 'ID sequence — type the first ID';
     else if (S.naming.mode === 'files') t = 'Clips keep their file names';
-    else t = S.sentences.length ? `${S.sentences.length} sentence${S.sentences.length === 1 ? '' : 's'} from your list` : 'Not set yet — paste your sentences or choose an ID sequence';
+    else if (S.sentences.length) {
+      const ids = S.sentences.filter((x) => x.id).length, texts = S.sentences.filter((x) => x.text).length;
+      t = ids && !texts ? `${ids} IDs from your list (${S.sentences[0].id}…)`
+        : ids ? `${S.sentences.length} sentences with IDs (${S.sentences[0].id}…)`
+        : `${S.sentences.length} sentence${S.sentences.length === 1 ? '' : 's'} from your list`;
+    } else t = 'Not set yet — upload or paste your text, or choose an ID sequence';
     return t + (lang ? ` · language: ${lang}` : '');
   }
   function renderNamesSummary() {

@@ -282,6 +282,8 @@ h3.step-title { align-items: center; gap: .5rem; }
 .sort-naming { display: grid; gap: .6rem; }
 .sort-naming .btn { justify-self: start; }
 .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#csv-sheet-row { margin-bottom: .6rem; }
+.use-ids { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .6rem; padding: .5rem .6rem; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: .86rem; }
 .map-title { margin: 0 0 .5rem; font-weight: 600; font-size: .9rem; }
 .csv-preview { margin: .6rem 0 0; font-size: .82rem; color: var(--text-2); display: grid; gap: .2rem; }
 .csv-preview b { color: var(--text); font-weight: 600; }
