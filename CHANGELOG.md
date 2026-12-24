@@ -3,6 +3,14 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.23.0 — 2026-12-24
+
+### Changed
+- **The text in step 1 now belongs to one recording.** Each new recording or folder starts with an empty box; the
+  uploaded or pasted text is saved with that recording (and in its project file) and comes back when it is
+  reopened. Before, one text box was shared by all recordings. Work saved earlier keeps the old text only if it has
+  one line per clip.
+
 ## 1.22.0 — 2026-12-24
 
 ### Added

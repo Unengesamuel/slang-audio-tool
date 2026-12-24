@@ -97,6 +97,9 @@ const check = checker();
     await page.waitForFunction(() => document.querySelectorAll('#seg-list li[data-i]').length > 0, null, { timeout: 5000 }).catch(() => {});
     check('"slice when a recording opens" slices on its own', (await clipCount()) === 3, `found ${await clipCount()}`);
     await page.click('label:has(#slice-on-open)'); // switch it back off
+    check('a new recording starts with an empty text box (the text belongs to one recording)', (await page.inputValue('#sentences')) === '');
+    await openNames();
+    await page.fill('#sentences', 'Good morning\nHow are you\tenglish\nThank you');
 
     const clips = await page.$$eval('#seg-list li[data-i] .seg-name', (els) => els.map((e) => e.textContent));
     check('auto-slice finds 3 clips again', clips.length === 3, `found ${clips.length}`);
@@ -126,6 +129,9 @@ const check = checker();
     await page.setInputFiles('#cut-files', clipFiles);
     await page.waitForSelector('#cut-batch:not([hidden])');
     await idle();
+    check('a folder of clips also starts with an empty text box', (await page.inputValue('#sentences')) === '');
+    await openNames();
+    await page.fill('#sentences', 'Good morning\nHow are you\tenglish\nThank you');
     const batchRows = await page.$$eval('#seg-list li[data-i]', (els) => els.map((e) => e.querySelector('.seg-name').textContent + '<' + e.querySelector('.src').textContent));
     check('folder clips are numbered in natural file order (clip2 before clip10)',
       batchRows.join('|') === 'ANI_6051<clip1.wav|ANI_6052<clip2.wav|ANI_6053<clip10.wav', batchRows.join('|'));

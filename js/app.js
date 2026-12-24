@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.22.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.23.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -114,7 +114,6 @@
       saved.settings = S.settings;
       saved.rerecord = S.rerecord;
       saved.problems = S.problems;
-      saved.sentencesText = $('sentences').value;
       saved.defaultLang = $('default-lang').value;
       saved.languages = $('languages').value;
       saved.rules = $('lang-rules').value;
@@ -159,6 +158,7 @@
       segments: c.segments.map(serializeSeg), selected: c.selected, playhead: c.playhead,
       viewStart: c.viewStart, viewDur: c.viewDur, noise: c.noise, sliceTarget: $('slice-target').value,
       notes: c.notes || '',
+      sentencesText: $('sentences').value, // the text of THIS recording (step 1)
     };
   }
   function projectSummary() {
@@ -212,6 +212,23 @@
       toast('This browser could not keep a copy of the audio, so you will need to open the file again next time. Clip positions are still remembered.', 7000);
     }
   }
+  /**
+   * Step 1's text belongs to one recording: put the opened recording's own text in the box (empty for a new one).
+   * Projects saved before 1.23 have none; they keep the old shared text only if it has one line per clip.
+   */
+  function loadRecordingText(state) {
+    let text;
+    if (state && typeof state.sentencesText === 'string') text = state.sentencesText;
+    else {
+      const cur = $('sentences').value || legacyText;
+      const n = cur.split(/\r?\n/).filter((l) => l.trim()).length;
+      text = state && n && n === S.cut.segments.length ? cur : '';
+    }
+    $('sentences').value = text;
+    $('csv-map').hidden = true;
+    parseSentences();
+  }
+
   function restoreState(state) {
     const c = S.cut;
     if (!state) return;
@@ -1278,6 +1295,7 @@
     });
     resetHistory();
     c.notes = '';
+    loadRecordingText(project && project.state);
     if (project) restoreState(project.state);
     renderNotes(true);
     $('cut-empty').hidden = true;
@@ -1365,6 +1383,7 @@
       const savedSegs = project ? project.state.segments || [] : prev ? prev.segments : [];
       c.segments = savedSegs.map((s) => Object.assign({}, s));
       c.notes = '';
+      loadRecordingText(project && project.state);
       if (project) restoreState(project.state);
       renderNotes(true);
       $('cut-editor').hidden = false;
@@ -3485,7 +3504,8 @@
   // ------------------------------------------------------------------ init
   SAT.state = S; // for the automated tests and for debugging in the browser console (SAT.state.cut …)
   bindSettings();
-  $('sentences').value = saved.sentencesText || '';
+  // Before 1.23 there was one text box for all recordings; that text is only reused for an old project it fits.
+  const legacyText = saved.sentencesText || '';
   Object.assign(S.naming, saved.naming || {});
   if (saved.library) {
     lib.folderId = saved.library.folderId || null;

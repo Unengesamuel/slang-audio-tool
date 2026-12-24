@@ -98,6 +98,24 @@ writeWav(rec, 8, 16000, (t) => (t > 0.5 && t < 1.8) || (t > 2.8 && t < 4.0) || (
     await idle();
     check('another recording starts with no notes (box closed)', (await page.isHidden('#rec-notes')) && (await page.inputValue('#rec-notes-text')) === '' && !/Notes ✓/.test(await page.textContent('#cut-head [data-notes]')));
 
+    // ---------- step 1's text belongs to one recording ----------
+    check('the other recording\'s text box is empty', (await page.inputValue('#sentences')) === '');
+    if (await page.isHidden('#sentences')) await page.click('#names-toggle');
+    await page.fill('#sentences', 'OTH_1\tSomething else');
+    await page.waitForTimeout(800); // let the background save finish
+    await page.click('#cut-close');
+    await page.waitForSelector('#recent:not([hidden])');
+    await page.click('#recent-list li:has-text("Healthcare day 2") [data-resume]');
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await idle();
+    check('reopening a recording brings back its own text', /^HEA_101\tWash your hands/.test(await page.inputValue('#sentences')), await page.inputValue('#sentences'));
+    await page.click('#cut-close');
+    await page.waitForSelector('#recent:not([hidden])');
+    await page.click('#recent-list li:has-text("other.wav") [data-resume]');
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await idle();
+    check('…and the other one has its own', (await page.inputValue('#sentences')) === 'OTH_1\tSomething else');
+
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {
     check('test ran to the end', false, e.message.split('\n').slice(0, 6).join(' / '));

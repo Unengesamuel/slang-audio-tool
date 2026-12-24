@@ -71,6 +71,9 @@ Tip: drag `index.html` to your bookmarks bar so you can open it again quickly. C
 
 ## Cutting a recording to match its text (recommended)
 
+> The text in step 1 belongs to **one recording**. A new recording (or folder of clips) starts with an empty box; the
+> text you upload or paste is saved with that recording and comes back when you open it again from **My work**.
+
 If you have the text of the recording (the sentences, with or without their IDs), let the app use it:
 
 1. Open the recording (**Choose recording**).

@@ -238,6 +238,10 @@ speech level (90th percentile).
 - **Recording notes** (`#rec-notes`, `S.cut.notes`): stored in the project state (`projectState().notes`, so also in
   `.slangaudio` files) and in the project summary (first 300 characters, shown in *My work*). `renderNotes()` moves
   the box into the visible file bar (`#cut-head` or `#cut-batch`). The clip export adds `notes.txt`.
+- **Text per recording:** `#sentences` is saved in the project state (`projectState().sentencesText`), not in the
+  global localStorage any more. `loadRecordingText(state)` fills it when a recording/folder opens (empty for new
+  work). Projects from before 1.23 have no text of their own: they keep the old shared text (`legacyText`) only if
+  it has one line per clip. Project files still carry it in `workspace` too; the project's own state wins.
 - **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
   only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
   { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim
