@@ -144,6 +144,7 @@ fs.writeFileSync(oldDoc, 'not really');
     check('Expand: the waveform also uses the whole width', waveBox.width > 1100, `${Math.round(waveBox.width)} px`);
     const rowGrid = await page.$eval('#seg-list li[data-i="0"] .seg-main', (e) => getComputedStyle(e).display);
     check('Expand: each row shows ID and sentence side by side', rowGrid === 'grid');
+    await page.waitForTimeout(800); // let the background save finish
     await page.reload();
     await page.waitForSelector('#recent:not([hidden])');
     check('Expand is remembered', await page.evaluate(() => document.getElementById('tab-cut').classList.contains('wide-clips')));
@@ -329,10 +330,30 @@ fs.writeFileSync(oldDoc, 'not really');
     rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end, s.name]));
     check('the skipped sentence is removed: 5 clips for the 5 spoken sentences', rs.length === 5 && rs.map((s) => s[2]).join() === 'SK_1,SK_2,SK_4,SK_5,SK_6', rs.map((s) => s[2]).join());
     check('…each on its own take', rs.every((s, k) => inTake(s, k)), JSON.stringify(rs.map((s) => [s[0].toFixed(2), s[1].toFixed(2)])));
-    check('…the sentence is gone from the text in step 1', !/SK_3/.test(await page.inputValue('#sentences')) && /SK_3.*not recorded/.test(await toastText()));
+    check('…the sentence is gone from the text in step 1', !/SK_3/.test(await page.inputValue('#sentences')) && /SK_3.*To record again/.test(await toastText()));
+    check('the skipped sentence goes to "To record again" (with its recording)', await page.isVisible('#rerecord') && /SK_3\s*Where is the market\s*repeat\.wav/.test((await page.textContent('#rerecord-list')).replace(/\s+/g, ' ')), (await page.textContent('#rerecord-list')).replace(/\s+/g, ' '));
+    await page.evaluate(() => { window.__copied = ''; navigator.clipboard.writeText = async (t) => { window.__copied = t; }; });
+    await page.click('#rr-copy');
+    const msg = await page.evaluate(() => window.__copied);
+    check('"Copy list" gives a message ready to send to the team', /Please record this sentence again/.test(msg) && /From repeat\.wav:\n1\. SK_3 — Where is the market/.test(msg), msg);
+    const [rrDl] = await Promise.all([page.waitForEvent('download'), page.click('#rr-csv')]);
+    const rrPath = path.join(TMP, 'rr.csv'); await rrDl.saveAs(rrPath);
+    check('"Download CSV" has ID, sentence and recording', /Sentence_ID,Sentence,Recording,Date/.test(fs.readFileSync(rrPath, 'utf8')) && /SK_3,Where is the market,repeat\.wav/.test(fs.readFileSync(rrPath, 'utf8')));
     await page.click('#btn-undo');
     rs = await page.evaluate(() => [SAT.state.cut.segments.length, SAT.state.sentences.length]);
     check('Undo brings back the sentence and the clips', rs.join() === '6,6' && /SK_3/.test(await page.inputValue('#sentences')), rs.join());
+    check('…and takes it off "To record again"', await page.isHidden('#rerecord'));
+    await page.click('#seg-list li[data-i="2"] .seg-name');
+    await page.click('#seg-sentence [data-skip-sentence]');
+    await page.waitForTimeout(800); // let the background save finish
+    await page.reload();
+    await page.waitForSelector('#rerecord:not([hidden])', { state: 'attached' });
+    check('the list is kept after closing the page', /SK_3/.test(await page.textContent('#rerecord-list')));
+    await page.click('#recent-list [data-resume]');
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await idle();
+    await page.click('#rerecord-list [data-rr-remove="0"]');
+    check('an item can be removed when it has been recorded', await page.isHidden('#rerecord'));
 
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {

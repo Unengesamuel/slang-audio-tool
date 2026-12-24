@@ -23,6 +23,7 @@
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
       <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zm0 0v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></g></symbol>
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
       <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10m4 0h2M4 12h4m4 0h8M4 18h12m4 0h0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
       <symbol id="i-split" viewBox="0 0 24 24"><path d="M3 12h3m3-5v10m3-13v16m3-11v6m3-9v12m3-8v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -428,6 +429,17 @@
           <ol id="seg-list" class="list"></ol>
           <div id="seg-empty" class="empty-note">No clips yet. Open a recording, then press <b>Auto-slice</b> or mark clips by hand.</div>
 
+          <details id="rerecord" class="rerecord" open hidden>
+            <summary><svg class="i"><use href="#i-mic"/></svg> To record again <span id="rerecord-count" class="count"></span></summary>
+            <p class="hint">Sentences you marked <b>Not in the recording</b>, from all your recordings. Send this list to your team.</p>
+            <ol id="rerecord-list" class="rerecord-list"></ol>
+            <div class="rr-actions">
+              <button id="rr-copy" class="btn sm primary" type="button">Copy list (to send)</button>
+              <button id="rr-csv" class="btn sm" type="button"><svg class="i"><use href="#i-download"/></svg> Download CSV</button>
+              <button id="rr-clear" class="btn sm ghost danger" type="button">Clear list</button>
+            </div>
+          </details>
+
           <footer class="panel-foot clips-foot" id="finish">
             <p class="finish-title"><span class="step-num">4</span> Finish — save the clips or send them to Airtable</p>
             <button id="btn-airtable" class="btn lg"><svg class="i"><use href="#i-table"/></svg> Send to Airtable</button>
@@ -539,7 +551,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Cut to match the text (recommended)</h3>
-        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
+        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
 
         <h3>2 · Name a folder of clips that are already cut</h3>
         <ol>

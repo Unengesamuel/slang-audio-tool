@@ -3,6 +3,13 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.21.0 — 2026-12-24
+
+### Added
+- **To record again:** every sentence marked *Not in the recording* is collected (ID, sentence, recording, date)
+  from all recordings. **Copy list (to send)** gives a message ready for the team; **Download CSV** saves
+  `to-record-again.csv`; × removes an item once recorded; Undo also takes it off the list. Kept in the browser.
+
 ## 1.20.0 — 2026-12-24
 
 ### Added

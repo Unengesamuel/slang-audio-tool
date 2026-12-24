@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.20.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.21.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -86,6 +86,8 @@
       refit: true, // fixing where a clip ends re-fits the clips after it to their sentences
     },
     sentences: [], // [{text, lang}]
+    rerecord: [], // "To record again": [{ id, text, recording, date }] — sentences marked "Not in the recording"
+
     // How clips get their names: 'sentences' (from the list) or 'sequence' (ANI_6051, ANI_6052, …)
     naming: { mode: 'sentences', start: 'ANI_6051', next: null },
     cut: {
@@ -109,6 +111,7 @@
     const run = () => {
       saveTimer = null;
       saved.settings = S.settings;
+      saved.rerecord = S.rerecord;
       saved.sentencesText = $('sentences').value;
       saved.defaultLang = $('default-lang').value;
       saved.languages = $('languages').value;
@@ -1780,9 +1783,77 @@
     c.selected = Math.min(k, segs.length - 1);
     syncAuto(); renderSegments(); drawWave(); save();
     scrollListTo(c.selected);
+    addRerecord(gone);
     const what = gone.id ? `${gone.id} (“${gone.text.slice(0, 40)}${gone.text.length > 40 ? '…' : ''}”)` : `“${gone.text.slice(0, 50)}”`;
-    toast(`Removed ${what} from the text — it was not recorded.` + (refitted ? ` ${refitted === 1 ? 'The next clip was' : `The next ${refitted} clips were`} re-fitted.` : '') + ' (Undo brings it back.)', 7000);
+    toast(`Removed ${what} from the text and added it to “To record again”.` + (refitted ? ` ${refitted === 1 ? 'The next clip was' : `The next ${refitted} clips were`} re-fitted.` : '') + ' (Undo brings it back.)', 7000);
   }
+  // ---- "To record again": every sentence marked "Not in the recording", from all recordings, kept in this browser
+  function recordingName() {
+    const c = S.cut;
+    return c.batch ? c.batchName || '' : (c.file && c.file.name) || '';
+  }
+  function addRerecord(sent) {
+    const item = { id: sent.id || '', text: sent.text || '', recording: recordingName(), date: new Date().toISOString().slice(0, 10) };
+    if (!S.rerecord.some((x) => x.id === item.id && x.text === item.text)) S.rerecord.push(item);
+    renderRerecord();
+    save();
+  }
+  function renderRerecord() {
+    const n = S.rerecord.length;
+    $('rerecord').hidden = !n;
+    $('rerecord-count').textContent = n;
+    $('rerecord-list').innerHTML = S.rerecord.map((x, i) => `<li>
+        <span class="rr-main">${x.id ? `<span class="rr-id">${esc(x.id)}</span> ` : ''}<span class="rr-text">${esc(x.text)}</span>
+        ${x.recording ? `<span class="rr-from" title="From ${esc(x.recording)} · ${esc(x.date)}">${esc(x.recording)} · ${esc(x.date)}</span>` : ''}</span>
+        <button class="icon-btn" type="button" data-rr-remove="${i}" title="Remove from the list (e.g. when it has been recorded)" aria-label="Remove ${esc(x.id || x.text)} from the list">${icon('x')}</button>
+      </li>`).join('');
+  }
+  /** The list as a message to send to the team, grouped by recording. */
+  function rerecordMessage() {
+    const groups = new Map();
+    for (const x of S.rerecord) {
+      const k = x.recording || '';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(x);
+    }
+    let out = `Please record ${S.rerecord.length === 1 ? 'this sentence' : `these ${S.rerecord.length} sentences`} again (they were skipped):\n`;
+    for (const [rec, items] of groups) {
+      out += `\n${rec ? `From ${rec}:` : ''}${rec ? '\n' : ''}`;
+      items.forEach((x, i) => (out += `${i + 1}. ${x.id ? x.id + ' — ' : ''}${x.text}\n`));
+    }
+    return out.trim() + '\n';
+  }
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+  }
+  $('rerecord-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rr-remove]');
+    if (!b) return;
+    S.rerecord.splice(+b.dataset.rrRemove, 1);
+    renderRerecord(); save();
+  });
+  $('rr-copy').addEventListener('click', async () => {
+    toast((await copyText(rerecordMessage())) ? 'Copied — paste it into WhatsApp, an email or a message to your team.' : 'Could not copy. Use “Download CSV” instead.', 5000);
+  });
+  $('rr-csv').addEventListener('click', () => {
+    const rows = [['Sentence_ID', 'Sentence', 'Recording', 'Date'], ...S.rerecord.map((x) => [x.id, x.text, x.recording, x.date])];
+    download(new Blob(['\ufeff' + SAT.csv.stringify(rows)], { type: 'text/csv' }), 'to-record-again.csv');
+  });
+  $('rr-clear').addEventListener('click', () => {
+    if (!S.rerecord.length || !confirm('Clear the “To record again” list? (The sentences are not put back in the text.)')) return;
+    S.rerecord = []; renderRerecord(); save();
+  });
+  S.rerecord = Array.isArray(saved.rerecord) ? saved.rerecord : [];
+  renderRerecord();
+
   $('seg-sentence').addEventListener('click', (e) => { if (e.target.closest('[data-skip-sentence]')) removeSentence(S.cut.selected); });
 
   function deleteExtraAudio(d) {
@@ -1863,7 +1934,7 @@
   // Undo / redo: before every change to the clips, checkpoint() stores a copy of them.
   const history = { undo: [], redo: [] };
   const HISTORY_LIMIT = 200;
-  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected, text: $('sentences').value });
+  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected, text: $('sentences').value, rr: S.rerecord.map((x) => Object.assign({}, x)) });
   function checkpoint() {
     history.undo.push(snapshot());
     if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
@@ -1877,6 +1948,7 @@
   }
   function applySnapshot(snap) {
     if (snap.text != null && snap.text !== $('sentences').value) { $('sentences').value = snap.text; parseSentences(); }
+    if (snap.rr) { S.rerecord = snap.rr.map((x) => Object.assign({}, x)); renderRerecord(); }
     S.cut.segments = snap.segs.map((s) => Object.assign({}, s));
     S.cut.selected = Math.min(snap.sel, S.cut.segments.length - 1);
     syncAuto(); renderSegments(); drawWave(); save();

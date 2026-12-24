@@ -227,6 +227,10 @@ speech level (90th percentile).
 - **Skipped sentence** (`removeSentence(k)`, button `[data-skip-sentence]` in `#seg-sentence`): removes the k-th
   non-empty line from `#sentences`, then `fitSentences()` fits sentences k … J-2 into the audio from clip k-1's end
   to the next fixed clip J (one clip fewer). Undo snapshots include the `#sentences` text, so one Undo restores both.
+- **To record again** (`#rerecord`, `S.rerecord = [{ id, text, recording, date }]`, saved in localStorage with the
+  settings, not in project files): `removeSentence` calls `addRerecord`. Undo snapshots include the list.
+  `rerecordMessage()` builds the text for *Copy list* (grouped by recording); *Download CSV* writes
+  `to-record-again.csv` (Sentence_ID, Sentence, Recording, Date).
 - **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
   only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
   { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim

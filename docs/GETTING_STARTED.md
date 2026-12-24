@@ -112,6 +112,10 @@ If you have the text of the recording (the sentences, with or without their IDs)
      the *next* sentence instead, and press **Not in the recording** under the sentence. The sentence (and its ID) is
      removed from the text, and the clips after it are re-fitted to the remaining sentences. Its ID simply gets no
      audio. Undo brings the sentence back.
+   - Every skipped sentence goes to **To record again** (under the clips). It collects them from all your
+     recordings, with ID, sentence, recording and date. **Copy list (to send)** copies a ready message for your
+     team (paste it into WhatsApp or an email); **Download CSV** saves it as a spreadsheet. Press × on an item once
+     it has been recorded. The list stays in this browser until you clear it.
    - The waveform and the list stay **in sync**: selecting a clip in the list shows it on the waveform; playing a
      clip (Original or Cleaned) moves the red playhead through it; and while the whole recording plays, the clip
      being spoken is highlighted and the list scrolls along, so you can read its sentence as you listen.

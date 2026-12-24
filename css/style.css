@@ -286,6 +286,18 @@ h3.step-title { align-items: center; gap: .5rem; }
 .review-row { flex-wrap: wrap; }
 .refit-row { flex: 1 1 100%; display: flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); cursor: pointer; }
 .seg-sentence .skip-sentence { display: block; margin-top: .35rem; padding: .2rem 0; font-size: .82rem; color: var(--danger, #b3261e); }
+/* "To record again": sentences marked as not in the recording */
+.rerecord { margin-top: 1rem; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .6rem .8rem; background: var(--surface-2, transparent); }
+.rerecord > summary { cursor: pointer; font-weight: 650; display: flex; align-items: center; gap: .45rem; }
+.rerecord > .hint { margin: .4rem 0 .5rem; }
+.rerecord-list { list-style: none; padding: 0; margin: 0 0 .6rem; max-height: 260px; overflow-y: auto; }
+.rerecord-list li { display: flex; align-items: flex-start; gap: .6rem; padding: .35rem 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.rerecord-list li:first-child { border-top: 0; }
+.rerecord-list .rr-main { flex: 1; min-width: 0; }
+.rerecord-list .rr-id { font-weight: 650; margin-right: .35rem; }
+.rerecord-list .rr-from { display: block; color: var(--muted); font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rerecord-list .icon-btn { flex: none; }
+.rr-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .use-ids { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .6rem; padding: .5rem .6rem; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: .86rem; }
 .map-title { margin: 0 0 .5rem; font-weight: 600; font-size: .9rem; }
 .csv-preview { margin: .6rem 0 0; font-size: .82rem; color: var(--text-2); display: grid; gap: .2rem; }
@@ -606,8 +618,9 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
    The clip editor sits on the left, the list fills the rest; each row reads  # ▶ ID  sentence  labels  length ✓  */
 #tab-cut.wide-clips .clips-panel {
   display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); column-gap: 1.25rem; align-items: start;
-  grid-template-areas: "head head" "qbar qbar" "editor list" "review list" "rest list" "foot foot";
+  grid-template-areas: "head head" "qbar qbar" "editor list" "review list" "rest list" "rr rr" "foot foot";
 }
+#tab-cut.wide-clips .clips-panel > #rerecord { grid-area: rr; }
 #tab-cut.wide-clips .clips-panel > .panel-head { grid-area: head; }
 #tab-cut.wide-clips .clips-panel > #quality-bar { grid-area: qbar; }
 #tab-cut.wide-clips .clips-panel > #seg-panel { grid-area: editor; margin-top: 0; }
