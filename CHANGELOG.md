@@ -3,6 +3,17 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.16.0 — 2026-12-24
+
+### Added
+- **Expand** button on *Check the clips*: the clip list spreads across the whole page for reviewing. The clip
+  editor sits on the left, and each clip is one wide row: number · ▶ · ID · full sentence · labels · length · ✓.
+  The waveform uses the full width too. **Side panel** puts it back; the choice is remembered.
+
+### Fixed
+- In the narrow side panel, labels (e.g. *Shorter than its text*) pushed rows sideways and showed a horizontal
+  scrollbar; they now sit on their own line under the sentence.
+
 ## 1.15.0 — 2026-12-24
 
 ### Added

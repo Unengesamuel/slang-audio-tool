@@ -131,6 +131,24 @@ fs.writeFileSync(oldDoc, 'not really');
     const sent = await page.textContent('#seg-sentence');
     check('the selected clip shows its sentence', /Sentence 2 · ANI_6052/.test(sent) && /Thank you/.test(sent), sent);
 
+    // ---------- "Expand": the clip list across the whole page, and back ----------
+    await page.click('#clips-expand');
+    await page.waitForTimeout(150);
+    const wideBox = await page.locator('#seg-list').boundingBox();
+    const waveBox = await page.locator('#wave').boundingBox();
+    check('Expand: the clip list becomes wide (wider than half the page)', wideBox.width > 600 && (await page.textContent('#clips-expand')).includes('Side panel'), `${Math.round(wideBox.width)} px`);
+    check('Expand: the waveform also uses the whole width', waveBox.width > 1100, `${Math.round(waveBox.width)} px`);
+    const rowGrid = await page.$eval('#seg-list li[data-i="0"] .seg-main', (e) => getComputedStyle(e).display);
+    check('Expand: each row shows ID and sentence side by side', rowGrid === 'grid');
+    await page.reload();
+    await page.waitForSelector('#recent:not([hidden])');
+    check('Expand is remembered', await page.evaluate(() => document.getElementById('tab-cut').classList.contains('wide-clips')));
+    await page.click('#recent-list [data-resume]');
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await idle();
+    await page.click('#clips-expand');
+    check('"Side panel" puts it back', !(await page.evaluate(() => document.getElementById('tab-cut').classList.contains('wide-clips'))));
+
     // ---------- a clip that does not fit its text ----------
     await page.click('#names-toggle').catch(() => {}); // open step 1 if folded
     if (await page.isHidden('#sentences')) await page.click('#names-toggle');

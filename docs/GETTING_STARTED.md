@@ -95,6 +95,9 @@ If you have the text of the recording (the sentences, with or without their IDs)
      **Longer than its text** (probably two sentences, or a late end) or **Shorter than its text** (probably cut too
      early). Start with those.
    - The summary shows *12 of 48 checked*. Tap a ✓ again to undo it.
+   - **Expand** (top of *Check the clips*) shows the list across the whole page: the clip you are fixing on the left,
+     and every clip as one wide row: *number · ▶ · ID · sentence · labels · length · ✓*. Much easier for going
+     through many clips on a laptop. **Side panel** puts it back. The app remembers your choice.
 5. Step **4 Finish**: export or send to Airtable. With IDs, the files are named with them (e.g. `ANI_6051.wav`), and
    `metadata.csv` has each sentence next to its file.
 

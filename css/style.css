@@ -288,7 +288,11 @@ h3.step-title { align-items: center; gap: .5rem; }
 .csv-preview { margin: .6rem 0 0; font-size: .82rem; color: var(--text-2); display: grid; gap: .2rem; }
 .csv-preview b { color: var(--text); font-weight: 600; }
 /* ---------- clip next to its sentence ---------- */
-.seg-main { flex: 1 1 6rem; min-width: 4.5rem; display: flex; flex-direction: column; overflow: hidden; }
+.seg-main { flex: 1 1 6rem; min-width: 4.5rem; display: flex; flex-direction: column; overflow: hidden; gap: .1rem; }
+.seg-tags { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; }
+.seg-tags:empty { display: none; }
+.list { overflow-x: hidden; }
+.list li { align-items: center; }
 .seg-main .seg-name { flex: none; min-width: 0; }
 .seg-text { font-size: .8rem; color: var(--text-2); white-space: normal; line-height: 1.35; overflow-wrap: anywhere; }
 .list li.sel .seg-text { color: var(--text); }
@@ -593,6 +597,37 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   .clips-panel .list .src { display: none; } /* the original file name is shown in the clip editor instead */
   .clips-panel .edges { grid-template-columns: 1fr 1fr; }
   #wave { height: clamp(180px, 30vh, 320px); }
+}
+
+/* ---------- Expanded clip list ("Expand"): a wide review list across the page ----------
+   The clip editor sits on the left, the list fills the rest; each row reads  # ▶ ID  sentence  labels  length ✓  */
+#tab-cut.wide-clips .clips-panel {
+  display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); column-gap: 1.25rem; align-items: start;
+  grid-template-areas: "head head" "qbar qbar" "editor list" "review list" "rest list" "foot foot";
+}
+#tab-cut.wide-clips .clips-panel > .panel-head { grid-area: head; }
+#tab-cut.wide-clips .clips-panel > #quality-bar { grid-area: qbar; }
+#tab-cut.wide-clips .clips-panel > #seg-panel { grid-area: editor; margin-top: 0; }
+#tab-cut.wide-clips .clips-panel > #review-row { grid-area: review; margin: 0; }
+#tab-cut.wide-clips .clips-panel > #seg-list, #tab-cut.wide-clips .clips-panel > #seg-empty { grid-area: list; grid-row: 3 / span 3; }
+#tab-cut.wide-clips .clips-panel > .clips-foot { grid-area: foot; position: static; margin-bottom: 0; padding-bottom: 0; } /* not pinned here: it would cover the list */
+#tab-cut.wide-clips #seg-list { max-height: max(420px, calc(100vh - 230px)); }
+#tab-cut.wide-clips #seg-list li { padding: .55rem .75rem; gap: .75rem; }
+#tab-cut.wide-clips .seg-main { display: grid; grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; }
+#tab-cut.wide-clips .seg-main .seg-name { font-weight: 600; }
+#tab-cut.wide-clips .seg-text { font-size: .92rem; color: var(--text); grid-column: 2; }
+#tab-cut.wide-clips .seg-tags { grid-column: 3; justify-content: flex-end; }
+#tab-cut.wide-clips .list .src { display: inline; }
+@media (min-width: 1100px) {
+  /* everything full width, one under the other: the waveform gets the whole width too */
+  #tab-cut.wide-clips > #cut-editor, #tab-cut.wide-clips > #names-panel { grid-column: 1 / -1; }
+  #tab-cut.wide-clips .cut-columns > .clips-panel { grid-column: 1 / -1; grid-row: auto; position: static; max-height: none; overflow: visible; }
+  #tab-cut.wide-clips .clips-panel .panel-head .sub { display: block; }
+}
+@media (max-width: 900px) {
+  #tab-cut.wide-clips .clips-panel { display: block; }
+  #tab-cut.wide-clips #seg-list { max-height: none; }
+  #tab-cut.wide-clips .seg-main { display: flex; }
 }
 
 /* ---------- Small screens ---------- */

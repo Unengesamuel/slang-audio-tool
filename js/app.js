@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.15.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.16.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -1557,11 +1557,11 @@
       .map((s, i) => {
         return `<li class="${i === c.selected ? 'sel' : ''} q-${s._q.level}${s.reviewed ? ' reviewed' : ''}" data-i="${i}">
           <button class="play-sm" data-play-seg="${i}" aria-label="Play clip ${i + 1}">${icon('play')}</button>
-          <span class="seg-main"><span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>${(() => { const t = sentenceText(i); return t && t !== s.name ? `<span class="seg-text">${esc(t)}</span>` : ''; })()}</span>
-          ${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}
-          ${qualityTag(s._q)}
-          ${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}
-          ${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}
+          <span class="seg-main">
+            <span class="seg-name${s.name ? '' : ' unnamed'}">${esc(s.name || 'Untitled clip')}</span>
+            ${(() => { const t = sentenceText(i); return t && t !== s.name ? `<span class="seg-text">${esc(t)}</span>` : ''; })()}
+            <span class="seg-tags">${s.forced ? '<span class="tag check" title="The slicer is not sure about this clip (it may hold two sentences, or only part of one). Listen to it; adjusting its start or end removes this mark.">check</span>' : ''}${qualityTag(s._q)}${s.lang ? `<span class="tag">${esc(s.lang)}</span>` : ''}${s.source ? `<span class="src" title="${esc(s.source)}">${esc(s.source.split('/').pop())}</span>` : ''}</span>
+          </span>
           <span class="dur">${(s.end - s.start).toFixed(1)}s</span>
           <button class="rev-btn" data-review="${i}" aria-pressed="${!!s.reviewed}" title="${s.reviewed ? 'Checked — click to undo' : 'Mark as checked'}" aria-label="Clip ${i + 1} checked">${icon('check')}</button>
         </li>`;
@@ -3056,6 +3056,28 @@
   // a friendly greeting on the start screen
   const hour = new Date().getHours();
   $('hero-hello').textContent = hour < 5 ? 'Hello!' : hour < 12 ? 'Good morning!' : hour < 17 ? 'Good afternoon!' : 'Good evening!';
+
+  // ---- "Expand": the clip list as a wide review list across the whole page (and back to the side panel)
+  function setClipsWide(wide) {
+    $('tab-cut').classList.toggle('wide-clips', wide);
+    const b = $('clips-expand');
+    b.setAttribute('aria-pressed', String(wide));
+    b.innerHTML = icon(wide ? 'focus' : 'fit') + (wide ? ' Side panel' : ' Expand');
+    b.title = wide ? 'Put the clip list back in the side panel' : 'Show the clip list wide, across the whole page, to go through the clips';
+    try { localStorage.setItem(STORE + ':wide', wide ? '1' : ''); } catch (e) { /* private mode */ }
+    requestAnimationFrame(resizeCanvas); // the waveform changes width with the layout
+  }
+  $('clips-expand').addEventListener('click', () => {
+    const wide = !$('tab-cut').classList.contains('wide-clips');
+    setClipsWide(wide);
+    // scroll once the new layout has settled (the waveform resizes with it)
+    setTimeout(() => {
+      document.querySelector('.clips-panel').scrollIntoView({ block: 'start' });
+      const li = $('seg-list').children[S.cut.selected];
+      if (li) li.scrollIntoView({ block: 'nearest' });
+    }, 80);
+  });
+  try { setClipsWide(localStorage.getItem(STORE + ':wide') === '1'); } catch (e) { setClipsWide(false); }
 
   // ------------------------------------------------------------------ layout (laptop workspace)
   // the sidebar sticks just under the top bar, whose height changes with the screen width

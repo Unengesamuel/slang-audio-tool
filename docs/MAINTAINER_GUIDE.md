@@ -207,6 +207,11 @@ speech level (90th percentile).
   *Longer / Shorter than its text*. `seg.reviewed` (✓ in each row, saved with the project), `markCheckedAndNext()`
   (*Looks right — next clip* / Enter), *n of m checked* in the summary. Step 3 is done when every clip is checked
   (or, if none are ticked, when there are no red problems).
+- **Expand** (`#clips-expand`, `setClipsWide()`): the class `wide-clips` on `#tab-cut` makes the Clips panel a
+  full-width grid (clip editor left, list right; CSS "Expanded clip list"). On laptops the editor and *Clip names*
+  also go full width. Rows switch `.seg-main` to a grid: ID | sentence | labels. The choice is kept in localStorage
+  (`slang-audio-tool:v1:wide`). In every layout, a row's labels sit on their own line (`.seg-tags`), so rows never
+  overflow sideways.
 - Tests: `tests/text.test.js` builds real `.docx` files (a table, and paragraphs) and a recording with a comma pause
   and a short sentence pause that pause-only cutting gets wrong, then checks the upload, cutting, IDs, side-by-side
   display, fit labels, checking and export.
