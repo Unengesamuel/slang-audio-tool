@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.19.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.20.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -1589,7 +1589,9 @@
       $('seg-edges').hidden = !!seg.buffer; // a whole file has no start/end to adjust
       const text = sentenceText(c.selected);
       $('seg-sentence').hidden = !text;
-      $('seg-sentence').innerHTML = text ? `<span class="label">Sentence ${c.selected + 1}${S.sentences[c.selected] && S.sentences[c.selected].id ? ' · ' + esc(S.sentences[c.selected].id) : ''}</span>${esc(text)}` : '';
+      const canSkip = !c.batch && S.sentences.length === c.segments.length && c.segments.length > 1;
+      $('seg-sentence').innerHTML = text ? `<span class="label">Sentence ${c.selected + 1}${S.sentences[c.selected] && S.sentences[c.selected].id ? ' · ' + esc(S.sentences[c.selected].id) : ''}</span>${esc(text)}`
+        + (canSkip ? `<button class="link-btn danger skip-sentence" type="button" data-skip-sentence title="This sentence was skipped by the speaker: remove it from the list and re-fit the clips after it">Not in the recording</button>` : '') : '';
       $('seg-source').hidden = !seg.source;
       $('seg-source').textContent = seg.source ? 'Original file: ' + seg.source : '';
     }
@@ -1740,6 +1742,49 @@
     return r.clips.length === n ? r.clips : [];
   }
 
+  /**
+   * The speaker skipped sentence k: remove it from the text (step 1) and fit the sentences after it again into the
+   * audio from the previous clip's end up to the next checked ✓ / hand-fixed clip — one clip fewer there. One undo
+   * step brings back both the sentence and the clips.
+   */
+  function removeSentence(k) {
+    const c = S.cut, segs = c.segments, N = segs.length;
+    if (c.batch || S.sentences.length !== N || k < 0 || k >= N) return;
+    const gone = S.sentences[k];
+    checkpoint();
+    const lines = $('sentences').value.split(/\r?\n/);
+    for (let idx = 0, seen = -1; idx < lines.length; idx++) {
+      if (lines[idx].trim() !== '' && ++seen === k) { lines.splice(idx, 1); break; }
+    }
+    $('sentences').value = lines.join('\n');
+    parseSentences();
+    let J = k + 1;
+    while (J < N && !segs[J].reviewed && !segs[J].edited) J++;
+    const count = J - k - 1; // sentences k … J-2 (after the removal) go into this stretch
+    const from = k > 0 ? segs[k - 1].end : 0, to = J < N ? segs[J].start : c.duration;
+    const clips = count ? fitSentences(from, to, k, J - 1) : [];
+    let refitted = 0;
+    if (count && clips.length === count) {
+      const fresh = clips.map((x, m) => {
+        const s = segs[k + m];
+        s.start = clamp(from + x.start, from, to);
+        s.end = clamp(from + x.end, s.start + 0.05, to);
+        s.forced = !!x.weak; s.reviewed = false; s.edited = false;
+        return s;
+      });
+      segs.splice(k, J - k, ...fresh);
+      refitted = count;
+    } else {
+      segs.splice(k, 1); // nothing to re-fit: drop this clip, the ones after it move up one sentence
+    }
+    c.selected = Math.min(k, segs.length - 1);
+    syncAuto(); renderSegments(); drawWave(); save();
+    scrollListTo(c.selected);
+    const what = gone.id ? `${gone.id} (“${gone.text.slice(0, 40)}${gone.text.length > 40 ? '…' : ''}”)` : `“${gone.text.slice(0, 50)}”`;
+    toast(`Removed ${what} from the text — it was not recorded.` + (refitted ? ` ${refitted === 1 ? 'The next clip was' : `The next ${refitted} clips were`} re-fitted.` : '') + ' (Undo brings it back.)', 7000);
+  }
+  $('seg-sentence').addEventListener('click', (e) => { if (e.target.closest('[data-skip-sentence]')) removeSentence(S.cut.selected); });
+
   function deleteExtraAudio(d) {
     const c = S.cut, segs = c.segments, N = segs.length;
     if (c.batch || !c.samples || S.sentences.length !== N || N < 2) return false;
@@ -1818,7 +1863,7 @@
   // Undo / redo: before every change to the clips, checkpoint() stores a copy of them.
   const history = { undo: [], redo: [] };
   const HISTORY_LIMIT = 200;
-  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected });
+  const snapshot = () => ({ segs: S.cut.segments.map((s) => Object.assign({}, s)), sel: S.cut.selected, text: $('sentences').value });
   function checkpoint() {
     history.undo.push(snapshot());
     if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
@@ -1831,6 +1876,7 @@
     $('btn-redo').disabled = !history.redo.length;
   }
   function applySnapshot(snap) {
+    if (snap.text != null && snap.text !== $('sentences').value) { $('sentences').value = snap.text; parseSentences(); }
     S.cut.segments = snap.segs.map((s) => Object.assign({}, s));
     S.cut.selected = Math.min(snap.sel, S.cut.segments.length - 1);
     syncAuto(); renderSegments(); drawWave(); save();

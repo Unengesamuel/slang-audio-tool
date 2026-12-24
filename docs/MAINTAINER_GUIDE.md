@@ -224,6 +224,9 @@ speech level (90th percentile).
   new one, so positions (and so names) stay right. With no speech left after it, the clip is simply deleted and
   the toast says the last sentence has no clip. `fitSentences()` refuses to make clips out of silence; `refitAfter`
   uses it too.
+- **Skipped sentence** (`removeSentence(k)`, button `[data-skip-sentence]` in `#seg-sentence`): removes the k-th
+  non-empty line from `#sentences`, then `fitSentences()` fits sentences k … J-2 into the audio from clip k-1's end
+  to the next fixed clip J (one clip fewer). Undo snapshots include the `#sentences` text, so one Undo restores both.
 - **Sync of waveform and list:** `selectSegment()` moves the waveform view to the clip and `scrollListTo()` scrolls
   only inside `#seg-list` (the page doesn't jump). A *Cleaned* preview is its own small buffer; `player.play(…,
   { mapTo: seg.start })` tells the playhead loop (`startTick`) where it sits on the long recording (not with *Trim

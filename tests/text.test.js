@@ -314,6 +314,26 @@ fs.writeFileSync(oldDoc, 'not really');
     rs = await page.evaluate(() => SAT.state.cut.segments.length);
     check('deleting a clip with no speech after it: deleted, and it says the last sentence has no clip', rs === 3 && /now has no clip/.test(await toastText()), await toastText());
 
+    // ---------- a sentence was skipped: remove it, the clips after it re-fit ----------
+    //   the recording (5 takes) has sentences 1, 2, 4, 5, 6 — sentence 3 was skipped
+    await page.evaluate((tk) => { // 6 clips for 6 sentences: the last take was split in two to make up the count
+      const c = SAT.state.cut, mid = (tk[4][0] + tk[4][1]) / 2;
+      c.segments = [...tk.slice(0, 4).map(([a, b]) => [a - 0.15, b + 0.15]), [tk[4][0] - 0.15, mid], [mid, tk[4][1] + 0.15]]
+        .map(([a, b]) => ({ start: a, end: b, name: '', lang: '', customName: false, customLang: false }));
+      c.selected = 0;
+    }, takes);
+    await page.fill('#sentences', 'SK_1\tWe planted the maize early\nSK_2\tThank you\nSK_3\tWhere is the market\nSK_4\tThank you\nSK_5\tThe rain came late this year\nSK_6\tGood night');
+    await page.click('#seg-list li[data-i="2"] .seg-name');
+    check('the sentence box has "Not in the recording"', await page.isVisible('#seg-sentence [data-skip-sentence]'));
+    await page.click('#seg-sentence [data-skip-sentence]');
+    rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end, s.name]));
+    check('the skipped sentence is removed: 5 clips for the 5 spoken sentences', rs.length === 5 && rs.map((s) => s[2]).join() === 'SK_1,SK_2,SK_4,SK_5,SK_6', rs.map((s) => s[2]).join());
+    check('…each on its own take', rs.every((s, k) => inTake(s, k)), JSON.stringify(rs.map((s) => [s[0].toFixed(2), s[1].toFixed(2)])));
+    check('…the sentence is gone from the text in step 1', !/SK_3/.test(await page.inputValue('#sentences')) && /SK_3.*not recorded/.test(await toastText()));
+    await page.click('#btn-undo');
+    rs = await page.evaluate(() => [SAT.state.cut.segments.length, SAT.state.sentences.length]);
+    check('Undo brings back the sentence and the clips', rs.join() === '6,6' && /SK_3/.test(await page.inputValue('#sentences')), rs.join());
+
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {
     check('test ran to the end', false, e.message.split('\n').slice(0, 6).join(' / '));

@@ -3,6 +3,16 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.20.0 — 2026-12-24
+
+### Added
+- **Not in the recording** under a clip's sentence: for a sentence the speaker skipped. It removes the sentence
+  (and its ID) from the text and re-fits the clips after it to the remaining sentences. Checked ✓ and hand-fixed
+  clips stay put.
+
+### Changed
+- Undo now also restores the sentence list when an action changed it.
+
 ## 1.19.0 — 2026-12-24
 
 ### Changed

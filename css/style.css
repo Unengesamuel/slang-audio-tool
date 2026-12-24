@@ -285,6 +285,7 @@ h3.step-title { align-items: center; gap: .5rem; }
 #csv-sheet-row { margin-bottom: .6rem; }
 .review-row { flex-wrap: wrap; }
 .refit-row { flex: 1 1 100%; display: flex; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); cursor: pointer; }
+.seg-sentence .skip-sentence { display: block; margin-top: .35rem; padding: .2rem 0; font-size: .82rem; color: var(--danger, #b3261e); }
 .use-ids { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .6rem; padding: .5rem .6rem; border-radius: var(--radius-sm); background: var(--accent-soft); font-size: .86rem; }
 .map-title { margin: 0 0 .5rem; font-weight: 600; font-size: .9rem; }
 .csv-preview { margin: .6rem 0 0; font-size: .82rem; color: var(--text-2); display: grid; gap: .2rem; }
