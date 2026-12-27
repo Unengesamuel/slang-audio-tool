@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.28.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.29.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -1781,8 +1781,27 @@
     selectSegment(next, true);
     playSegment(next, true);
   }
-  $('refit-on').checked = S.settings.refit !== false;
-  $('refit-on').addEventListener('change', (e) => { S.settings.refit = e.target.checked; save(); });
+  // Auto re-fit after fixing an end: off unless switched on (settings.autoRefit; the old settings.refit is ignored)
+  $('refit-on').checked = S.settings.autoRefit === true;
+  $('refit-on').addEventListener('change', (e) => {
+    S.settings.autoRefit = e.target.checked;
+    save();
+    toast(e.target.checked ? 'Auto re-fit is on: cutting real speech off a clip\'s end re-fits the clips after it.' : 'Auto re-fit is off: the clips after a clip only move when you press “Re-fit the clips after this one”.', 5000);
+  });
+  $('refit-now').addEventListener('click', () => {
+    const c = S.cut, seg = c.segments[c.selected];
+    if (!seg) return;
+    checkpoint();
+    const n = refitAfter(seg, null, true);
+    if (!n) {
+      history.undo.pop(); renderHistory();
+      const next = c.segments[c.selected + 1];
+      return toast(!next ? 'This is the last clip: there are no clips after it to re-fit.'
+        : next.reviewed || next.edited ? 'The next clip is ticked ✓ or was fixed by hand, so it stays where it is. Untick it first to re-fit it.'
+        : 'Couldn\'t re-fit: there isn\'t enough speech after this clip for the sentences that follow.', 6000);
+    }
+    syncAuto(); renderSegments(); drawWave(); save();
+  });
   $('seg-ok').addEventListener('click', markCheckedAndNext);
 
   function renderQuality() {
@@ -2263,7 +2282,7 @@
   $('seg-sentence').addEventListener('click', (e) => { if (e.target.closest('[data-skip-sentence]')) removeSentence(S.cut.selected); });
 
   /** One clip per sentence (the clips were cut to the text), so edits can re-fit the clips after them. */
-  const textMatched = () => !S.cut.batch && !!S.cut.samples && S.sentences.length > 1 && S.sentences.length === S.cut.segments.length && S.settings.refit !== false;
+  const textMatched = () => !S.cut.batch && !!S.cut.samples && S.sentences.length > 1 && S.sentences.length === S.cut.segments.length;
   /** Fit sentences [sa, sb) into the audio from..to, in place of clips [ia, ib). Returns how many, 0 if it can't. */
   function refitSpan(sa, sb, ia, ib, from, to) {
     const c = S.cut;
@@ -2333,13 +2352,13 @@
    * audio belongs to which sentence: real speech was cut off the end, or the end now runs into the next clip.
    * Small trims leave the next clips exactly where they are.
    */
-  function refitAfter(seg, oldEnd) {
+  function refitAfter(seg, oldEnd, manual) {
     const c = S.cut;
-    if (S.settings.refit === false || c.batch || !c.samples || S.sentences.length !== c.segments.length) return 0;
+    if ((!manual && S.settings.autoRefit !== true) || c.batch || !c.samples || S.sentences.length !== c.segments.length) return 0;
     const i = c.segments.indexOf(seg);
     if (i < 0 || i >= c.segments.length - 1) return 0;
     const next = c.segments[i + 1];
-    if (oldEnd != null) {
+    if (!manual && oldEnd != null) {
       const intoNext = seg.end > next.start + 0.02;
       const cutOff = seg.end < oldEnd ? speechSeconds(seg.end, Math.min(oldEnd, next.start)) : 0;
       if (!intoNext && cutOff < REFIT_SPEECH) return 0;
@@ -2358,7 +2377,7 @@
       s.end = clamp(from + x.end, s.start + 0.05, to);
       s.forced = !!x.weak;
     });
-    toast(`The next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted to the text after ${seg.name || 'this clip'}.`, 7000, {
+    toast(`The next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted to the text after ${seg.name || 'this clip'}.`, 7000, manual ? undefined : {
       label: 'Keep them where they were',
       run: () => {
         checkpoint();

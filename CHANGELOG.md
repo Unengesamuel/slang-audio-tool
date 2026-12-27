@@ -3,6 +3,14 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.29.0 — 2026-12-27
+
+### Changed
+- **Re-fitting is now by button.** Fixing a clip's edges never moves other clips. Press **Re-fit the clips after
+  this one** (under *Looks right — next clip*) when the clips after it are out of line. The **Auto re-fit** switch
+  next to it brings back the automatic behaviour; it is off at first (also for people who had it on).
+- Split and Join with text keep their sentence-aware re-fit (they always did; it no longer depends on the switch).
+
 ## 1.28.0 — 2026-12-27
 
 ### Changed
