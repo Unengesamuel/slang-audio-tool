@@ -116,6 +116,29 @@ writeWav(rec, 8, 16000, (t) => (t > 0.5 && t < 1.8) || (t > 2.8 && t < 4.0) || (
     await idle();
     check('…and the other one has its own', (await page.inputValue('#sentences')) === 'OTH_1\tSomething else');
 
+    // ---------- My work: done ticks, and final length next to the recording's length ----------
+    await page.waitForTimeout(800);
+    await page.click('#cut-close');
+    await page.waitForSelector('#recent:not([hidden])');
+    const hRow = '#recent-list li:has-text("Healthcare day 2")';
+    const lengths = (await page.textContent(`${hRow} .recent-lengths`)).replace(/\s+/g, ' ').trim();
+    check('each recording shows its length and the final clips\' length', /^Recording 0:08 → final clips 0:0[3-7]$/.test(lengths), lengths);
+    check('a summary line adds them up', /0 of 2 recordings done/.test(await page.textContent('#lib-totals')) && /Final clips .* from .* recorded/.test(await page.textContent('#lib-totals')));
+    await page.click(`${hRow} [data-done]`);
+    await page.waitForSelector(`${hRow}.is-done`);
+    check('the ✓ marks a recording done (with a "Done" label)', /Done/.test(await page.textContent(`${hRow} .recent-name`)) && (await page.getAttribute(`${hRow} [data-done]`, 'aria-pressed')) === 'true');
+    check('…and the summary counts it', /1 of 2 recordings done/.test(await page.textContent('#lib-totals')) && /Done: .* of final clips/.test(await page.textContent('#lib-totals')));
+    await page.click(`${hRow} [data-resume]`);
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await idle();
+    check('inside the recording the file bar shows "Done"', /Done/.test(await page.textContent('#cut-head [data-mark-done]')) && (await page.getAttribute('#cut-head [data-mark-done]', 'aria-pressed')) === 'true');
+    await page.click('#cut-head [data-mark-done]');
+    await page.waitForFunction(() => /Mark as done/.test(document.querySelector('#cut-head [data-mark-done]').textContent), null, { timeout: 3000 }).catch(() => {});
+    check('"Done" in the file bar can be undone', /Mark as done/.test(await page.textContent('#cut-head [data-mark-done]')));
+    await page.click('#cut-close');
+    await page.waitForSelector('#recent:not([hidden])');
+    check('…and My work shows it as not done', !(await page.$(`${hRow}.is-done`)) && /0 of 2 recordings done/.test(await page.textContent('#lib-totals')));
+
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {
     check('test ran to the end', false, e.message.split('\n').slice(0, 6).join(' / '));

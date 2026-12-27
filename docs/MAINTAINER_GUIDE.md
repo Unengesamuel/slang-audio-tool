@@ -238,6 +238,10 @@ speech level (90th percentile).
 - **Recording notes** (`#rec-notes`, `S.cut.notes`): stored in the project state (`projectState().notes`, so also in
   `.slangaudio` files) and in the project summary (first 300 characters, shown in *My work*). `renderNotes()` moves
   the box into the visible file bar (`#cut-head` or `#cut-batch`). The clip export adds `notes.txt`.
+- **Done & lengths in My work:** `project.done` (set with `SAT.store.updateProject`, via `setProjectDone()`;
+  `S.cut.done` while open, `renderDone()` for the file-bar button `[data-mark-done]`). `projectSummary()` saves
+  `clipDuration` (sum of clip lengths); `clipSeconds(p)` falls back to the saved clips for older projects.
+  `lengthsText(p)` and `#lib-totals` show them. On phones the Done/Notes buttons show icons only (`.btn-label`).
 - **Text per recording:** `#sentences` is saved in the project state (`projectState().sentencesText`), not in the
   global localStorage any more. `loadRecordingText(state)` fills it when a recording/folder opens (empty for new
   work). Projects from before 1.23 have no text of their own: they keep the old shared text (`legacyText`) only if

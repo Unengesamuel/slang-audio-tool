@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.23.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.24.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -164,7 +164,8 @@
   function projectSummary() {
     const c = S.cut;
     const duration = c.batch ? c.segments.reduce((sum, s) => sum + (s.end - s.start), 0) : c.duration;
-    return { clipCount: c.segments.length, duration, notes: (c.notes || '').slice(0, 300) };
+    const clipDuration = c.segments.reduce((sum, s) => sum + Math.max(0, s.end - s.start), 0);
+    return { clipCount: c.segments.length, duration, clipDuration, notes: (c.notes || '').slice(0, 300) };
   }
   function setSaveStatus(kind) {
     const el = S.cut.batch ? $('batch-save-status') : $('save-status');
@@ -333,24 +334,37 @@
     $('recent-list').innerHTML =
       folders.map((f) => {
         const n = folderCounts(f.id);
-        const what = [n.folders ? plural(n.folders, 'folder', 'folders') : '', plural(n.projects, 'recording', 'recordings')].filter(Boolean).join(' · ');
+        const doneHere = lib.projects.filter((p) => (p.folderId || null) === f.id && p.done).length;
+        const what = [n.folders ? plural(n.folders, 'folder', 'folders') : '', plural(n.projects, 'recording', 'recordings'), doneHere ? `${doneHere} done` : ''].filter(Boolean).join(' · ');
         return `<li class="lib-folder" data-folder="${esc(f.id)}"${draggable}>
           <span class="file-icon">${icon('folder')}</span>
           <div class="recent-main"><div class="recent-name">${esc(f.name)}</div><div class="recent-meta">${what}</div>${pathLine(f.parentId)}</div>
           <button class="icon-btn" data-menu title="More" aria-label="More for folder ${esc(f.name)}">${icon('more')}</button>
         </li>`;
       }).join('') +
-      projects.map((p) => `<li data-project="${esc(p.id)}"${draggable}>
-          <span class="file-icon">${icon(p.kind === 'folder' ? 'folder' : 'file')}</span>
+      projects.map((p) => `<li data-project="${esc(p.id)}"${draggable}${p.done ? ' class="is-done"' : ''}>
+          <button class="rev-btn done-tick" type="button" data-done aria-pressed="${!!p.done}" title="${p.done ? 'Done — click to undo' : 'Mark as done'}" aria-label="${esc(projectTitle(p))} done">${icon('check')}</button>
           <div class="recent-main">
-            <div class="recent-name" title="${esc(p.title ? p.title + ' — file: ' + p.name : p.name)}">${esc(projectTitle(p))}</div>
-            <div class="recent-meta">${p.kind === 'folder' ? 'Folder of clips · ' : ''}${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtLength(p.duration)} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
+            <div class="recent-name" title="${esc(p.title ? p.title + ' — file: ' + p.name : p.name)}">${icon(p.kind === 'folder' ? 'folder' : 'file')}${esc(projectTitle(p))}${p.done ? ' <span class="tag done-tag">Done</span>' : ''}</div>
+            <div class="recent-lengths">${lengthsText(p)}</div>
+            <div class="recent-meta">${p.kind === 'folder' ? 'Folder of clips · ' : ''}${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
             ${p.notes ? `<div class="recent-note" title="${esc(p.notes)}">📝 ${esc(p.notes)}</div>` : ''}
             ${pathLine(p.folderId)}
           </div>
           <button class="btn sm primary" data-resume>Continue</button>
           <button class="icon-btn" data-menu title="More" aria-label="More for ${esc(projectTitle(p))}">${icon('more')}</button>
         </li>`).join('');
+
+    $('lib-totals').hidden = !projects.length;
+    if (projects.length) {
+      const doneN = projects.filter((p) => p.done).length;
+      const rec = projects.filter((p) => p.kind !== 'folder').reduce((s, p) => s + (p.duration || 0), 0);
+      const fin = projects.reduce((s, p) => s + clipSeconds(p), 0);
+      const finDone = projects.filter((p) => p.done).reduce((s, p) => s + clipSeconds(p), 0);
+      $('lib-totals').innerHTML = `<span><b>${doneN}</b> of ${plural(projects.length, 'recording', 'recordings')} done</span>`
+        + `<span>Final clips <b>${fmtLength(fin)}</b>${rec ? ` from <b>${fmtLength(rec)}</b> recorded` : ''}</span>`
+        + (doneN ? `<span>Done: <b>${fmtLength(finDone)}</b> of final clips</span>` : '');
+    }
 
     const empty = !folders.length && !projects.length;
     $('lib-empty').hidden = !empty;
@@ -361,6 +375,23 @@
       const u = await SAT.store.usage();
       $('recent-usage').textContent = u && u.used ? `${fmtBytes(u.used)} used` : '';
     }
+  }
+
+  /** Total length of a saved project's clips (older saves have no clipDuration: add up the saved clips). */
+  function clipSeconds(p) {
+    if (p.clipDuration != null) return p.clipDuration;
+    const segs = (p.state && p.state.segments) || [];
+    return segs.reduce((s, x) => s + Math.max(0, (x.end || 0) - (x.start || 0)), 0);
+  }
+  /** "Recording 12:30 → final clips 9:45" (a folder of clips: just the clips' length). */
+  function lengthsText(p) {
+    const fin = clipSeconds(p);
+    if (p.kind === 'folder') return `Final clips <b>${fmtLength(fin)}</b>`;
+    return `Recording <b>${fmtLength(p.duration)}</b> <span class="arrow">→</span> final clips <b>${p.clipCount ? fmtLength(fin) : '—'}</b>`;
+  }
+  async function setProjectDone(id, isDone) {
+    await SAT.store.updateProject(id, { done: isDone });
+    if (S.cut.projectId === id) { S.cut.done = isDone; renderDone(); }
   }
 
   function openLibraryFolder(id) {
@@ -390,6 +421,13 @@
     const item = li.dataset.folder ? { type: 'folder', id: li.dataset.folder } : { type: 'project', id: li.dataset.project };
     if (e.target.closest('[data-menu]')) return openItemMenu(item, e.target.closest('[data-menu]'));
     if (item.type === 'folder') return openLibraryFolder(item.id);
+    if (e.target.closest('[data-done]')) {
+      const p = lib.projects.find((x) => x.id === item.id);
+      if (!p) return;
+      await setProjectDone(item.id, !p.done);
+      await renderRecent();
+      return toast(p.done ? `“${projectTitle(p)}” is no longer marked done.` : `“${projectTitle(p)}” is marked done ✓`);
+    }
     if (e.target.closest('[data-resume]')) return resumeProject(item.id);
   });
 
@@ -1295,9 +1333,11 @@
     });
     resetHistory();
     c.notes = '';
+    c.done = !!(project && project.done);
     loadRecordingText(project && project.state);
     if (project) restoreState(project.state);
     renderNotes(true);
+    renderDone();
     $('cut-empty').hidden = true;
     $('recent').hidden = true;
     $('cut-editor').hidden = true;
@@ -1383,9 +1423,11 @@
       const savedSegs = project ? project.state.segments || [] : prev ? prev.segments : [];
       c.segments = savedSegs.map((s) => Object.assign({}, s));
       c.notes = '';
+      c.done = !!(project && project.done);
       loadRecordingText(project && project.state);
       if (project) restoreState(project.state);
       renderNotes(true);
+    renderDone();
       $('cut-editor').hidden = false;
       setNamesFolded(namesConfigured());
       S.cut.finished = false;
@@ -1883,6 +1925,23 @@
   S.rerecord = Array.isArray(saved.rerecord) ? saved.rerecord : [];
   renderRerecord();
 
+  // ---- "Mark as done" in the file bar
+  function renderDone() {
+    document.querySelectorAll('[data-mark-done]').forEach((b) => {
+      b.classList.toggle('is-done', !!S.cut.done);
+      b.setAttribute('aria-pressed', String(!!S.cut.done));
+      b.innerHTML = icon('check') + `<span class="btn-label">${S.cut.done ? 'Done' : 'Mark as done'}</span>`;
+      b.setAttribute('aria-label', S.cut.done ? 'Done (click to undo)' : 'Mark as done');
+      b.title = S.cut.done ? 'This recording is marked done — click to undo' : 'Mark this recording as done (shown with a ✓ in My work)';
+    });
+  }
+  document.querySelectorAll('[data-mark-done]').forEach((b) => b.addEventListener('click', async () => {
+    const c = S.cut;
+    if (!c.projectId) return toast('This recording is not saved on this device, so it cannot be marked done.');
+    await setProjectDone(c.projectId, !c.done);
+    toast(c.done ? 'Marked done ✓ — you can see it in My work.' : 'No longer marked done.');
+  }));
+
   // ---- notes about the recording (one per recording, saved with its project)
   /** opened = a recording was just opened: the box shows only if it has notes. */
   function renderNotes(opened) {
@@ -1895,7 +1954,7 @@
     document.querySelectorAll('[data-notes]').forEach((b) => {
       b.classList.toggle('has-notes', !!notes.trim());
       b.setAttribute('aria-expanded', String(!$('rec-notes').hidden));
-      b.innerHTML = icon('note') + (notes.trim() ? ' Notes ✓' : ' Notes');
+      b.innerHTML = icon('note') + `<span class="btn-label">${notes.trim() ? 'Notes ✓' : 'Notes'}</span>`;
     });
   }
   document.querySelectorAll('[data-notes]').forEach((b) => b.addEventListener('click', () => {
@@ -1906,7 +1965,7 @@
   }));
   $('rec-notes-text').addEventListener('input', (e) => {
     S.cut.notes = e.target.value;
-    document.querySelectorAll('[data-notes]').forEach((b) => { b.classList.toggle('has-notes', !!S.cut.notes.trim()); b.innerHTML = icon('note') + (S.cut.notes.trim() ? ' Notes ✓' : ' Notes'); });
+    document.querySelectorAll('[data-notes]').forEach((b) => { b.classList.toggle('has-notes', !!S.cut.notes.trim()); b.innerHTML = icon('note') + `<span class="btn-label">${S.cut.notes.trim() ? 'Notes ✓' : 'Notes'}</span>`; });
     save();
   });
 

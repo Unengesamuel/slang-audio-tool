@@ -142,6 +142,7 @@
           </div>
         </div>
         <p id="lib-here" class="hint lib-here" hidden></p>
+        <div id="lib-totals" class="lib-totals" hidden></div>
         <ul id="recent-list" class="recent-list"></ul>
         <p id="lib-empty" class="empty-note" hidden></p>
       </section>
@@ -157,7 +158,8 @@
           </div>
         </div>
         <div class="head-actions">
-          <button class="btn sm notes-btn" type="button" data-notes aria-expanded="false" title="Your notes about this recording"><svg class="i"><use href="#i-note"/></svg> Notes</button>
+          <button class="btn sm mark-done" type="button" data-mark-done aria-pressed="false"><svg class="i"><use href="#i-check"/></svg><span class="btn-label">Mark as done</span></button>
+          <button class="btn sm notes-btn" type="button" data-notes aria-expanded="false" title="Your notes about this recording"><svg class="i"><use href="#i-note"/></svg><span class="btn-label">Notes</span></button>
           <button class="icon-btn" type="button" data-work-menu title="More" aria-label="More: replace recording, save project file"><svg class="i"><use href="#i-more"/></svg></button>
         </div>
       </div>
@@ -180,7 +182,8 @@
           </div>
         </div>
         <button id="batch-keep-names" class="btn sm" type="button" hidden>Keep file names</button>
-        <button class="btn sm notes-btn" type="button" data-notes aria-expanded="false" title="Your notes about these clips"><svg class="i"><use href="#i-note"/></svg> Notes</button>
+        <button class="btn sm mark-done" type="button" data-mark-done aria-pressed="false"><svg class="i"><use href="#i-check"/></svg><span class="btn-label">Mark as done</span></button>
+        <button class="btn sm notes-btn" type="button" data-notes aria-expanded="false" title="Your notes about these clips"><svg class="i"><use href="#i-note"/></svg><span class="btn-label">Notes</span></button>
         <button class="icon-btn" type="button" data-work-menu title="More" aria-label="More: save project file"><svg class="i"><use href="#i-more"/></svg></button>
       </div>
 
@@ -592,7 +595,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Cut to match the text (recommended)</h3>
-        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. A clip with noise or a wrong word? Open <b>Report a problem</b> in the clip editor: it goes on a separate <b>Clips to fix</b> list. Press <b>Notes</b> (top bar) to write notes about the whole recording; they are saved with it and exported as notes.txt. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
+        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. A clip with noise or a wrong word? Open <b>Report a problem</b> in the clip editor: it goes on a separate <b>Clips to fix</b> list. Press <b>Notes</b> (top bar) to write notes about the whole recording; they are saved with it and exported as notes.txt. In <b>My work</b>, tick ✓ a recording when it is done; each recording shows its length and its final clips' length. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
 
         <h3>2 · Name a folder of clips that are already cut</h3>
         <ol>

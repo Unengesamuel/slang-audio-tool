@@ -125,6 +125,14 @@ If you have the text of the recording (the sentences, with or without their IDs)
      with *Copy list (to send)* and *Download CSV* in the same way. When it's sorted, press **Problem fixed —
      remove** (or × in the list).
 
+### Marking recordings done, and how much audio is left
+
+In **My work**, every recording shows its **length** and the **length of its final clips** (all clips added
+up), e.g. *Recording 12:30 → final clips 9:45*. Press the round ✓ in front of a recording to **mark it done** (press
+again to undo); you can also press **Mark as done** in the bar at the top while working on it. A line above the
+list adds up what you see: *3 of 8 recordings done · Final clips 1:04:12 from 1:35:40 recorded · Done: 27:03 of
+final clips*. Folders show how many of their recordings are done.
+
 ### Notes about a recording
 
 Press **Notes** in the bar at the top (next to the file name) to write what you think of the recording or what

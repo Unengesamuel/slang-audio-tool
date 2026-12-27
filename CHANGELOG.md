@@ -3,6 +3,17 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.24.0 — 2026-12-27
+
+### Added
+- **Mark recordings done:** a round ✓ on each recording in *My work* (and **Mark as done** in the file bar). Done
+  recordings get a *Done* label; folders show how many are done.
+- **Final length next to the original:** each recording shows *Recording 12:30 → final clips 9:45*. A summary
+  line adds up recordings done, final clips vs. recorded time, and final clips of the done ones.
+
+### Changed
+- On phones, the file bar's Done and Notes buttons show icons only, leaving room for the name.
+
 ## 1.23.0 — 2026-12-24
 
 ### Changed
