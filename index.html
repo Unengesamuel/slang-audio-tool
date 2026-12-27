@@ -141,6 +141,14 @@
             <button id="lib-new-folder" class="btn sm" type="button"><svg class="i"><use href="#i-folder-plus"/></svg> New folder</button>
           </div>
         </div>
+        <div class="lib-backup">
+          <button id="backup-all" class="btn sm" type="button" title="Save all of My work (recordings, clips, text, notes, folders, ticks and lists) in one file"><svg class="i"><use href="#i-download"/></svg> Back up everything</button>
+          <label class="btn sm ghost file-btn" title="Bring back everything from a backup file, e.g. on a new web address or another device">
+            <input id="restore-file" type="file" accept=".slangbackup">
+            <svg class="i"><use href="#i-upload"/></svg> Restore from backup
+          </label>
+          <span id="backup-info" class="hint"></span>
+        </div>
         <p id="lib-here" class="hint lib-here" hidden></p>
         <div id="lib-totals" class="lib-totals" hidden></div>
         <ul id="recent-list" class="recent-list"></ul>
@@ -596,7 +604,7 @@ tiv: tv, tiv</textarea>
         </ol>
 
         <h3>Cut to match the text (recommended)</h3>
-        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. A clip with noise or a wrong word? Open <b>Report a problem</b> in the clip editor: it goes on a separate <b>Clips to fix</b> list. Press <b>Notes</b> (top bar) to write notes about the whole recording; they are saved with it and exported as notes.txt. In <b>My work</b>, press ✏️ next to a name to rename a recording or folder; tick ✓ a recording when it is done; each recording shows its length and its final clips' length. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
+        <p>In step <b>1 Clip names</b>, press <b>Upload text</b> and choose the recording's text: an Excel sheet or Word table (e.g. <i>Sentence_ID | English</i>), an Airtable CSV, or one sentence per line. Check the columns and press <b>Use these columns</b>. In step 2 the button becomes <b>Cut to match text</b>: the app cuts one clip per sentence, using how long each sentence is to pick the right pauses. In step 3 every clip is shown next to its sentence; listen, fix the edges if needed, and press <b>Looks right — next clip</b> (or Enter) to tick it ✓. Press <b>Expand</b> to see the list across the whole page, one wide row per clip. When you fix where a clip ends, the clips after it are re-fitted to their sentences (ticked ✓ and hand-fixed clips stay put; Undo puts them back) — so fix the first wrong clip and the rest usually follow. A sentence said twice? Make the repeat its own clip and delete it: no sentence is lost, and the clips after it re-fit. A sentence skipped by the speaker? Press <b>Not in the recording</b> under that sentence: it is removed from the text and the clips after it re-fit. It is also added to <b>To record again</b> (under the clips): copy that list and send it to your team. A clip with noise or a wrong word? Open <b>Report a problem</b> in the clip editor: it goes on a separate <b>Clips to fix</b> list. Press <b>Notes</b> (top bar) to write notes about the whole recording; they are saved with it and exported as notes.txt. In <b>My work</b>, <b>Back up everything</b> saves all your work in one file; <b>Restore from backup</b> brings it back on a new web address or device. Press ✏️ next to a name to rename a recording or folder; tick ✓ a recording when it is done; each recording shows its length and its final clips' length. Clips marked <b>check</b>, <b>Longer than its text</b> or <b>Shorter than its text</b> are the ones to listen to first. (The app matches by lengths and pauses — it doesn't understand the words — so your check is the final say.)</p>
 
         <h3>2 · Name a folder of clips that are already cut</h3>
         <ol>
@@ -893,6 +901,7 @@ tiv: tv, tiv</textarea>
   <script src="js/quality.js"></script>
   <script src="js/projectfile.js"></script>
   <script src="js/textfile.js"></script>
+  <script src="js/backup.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

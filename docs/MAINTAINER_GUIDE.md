@@ -242,6 +242,13 @@ speech level (90th percentile).
 - **Recording notes** (`#rec-notes`, `S.cut.notes`): stored in the project state (`projectState().notes`, so also in
   `.slangaudio` files) and in the project summary (first 300 characters, shown in *My work*). `renderNotes()` moves
   the box into the visible file bar (`#cut-head` or `#cut-batch`). The clip export adds `notes.txt`.
+- **Back up everything / Restore (js/backup.js):** `backupAll()` writes one `.slangbackup` ZIP (`backup.json` with
+  folders, project records incl. `state`, and the localStorage lists/settings without the Airtable token, plus
+  `audio/<n>/<k>/<name>`). Audio Blobs go into the ZIP unread (`makeZip` accepts `{ path, blob, crc }`,
+  `crc32Blob` reads in 8 MB pieces), so big backups don't need the audio in memory; limit 4 GB (no ZIP64).
+  `restoreBackup(file)` recreates folders (reusing same name + parent), creates projects (skipping ones with the
+  same kind, name and size), remaps problem keys/project ids, merges the two lists, and takes over settings only
+  on an empty site. Test: tests/backup.test.js (two fresh browsers = old and new address).
 - **Inline rename in My work:** `[data-rename]` pencil (and double-click on a recording's name) → `renameInline(li,
   item)` swaps `.recent-name` for an `.rename-input`; Enter/blur saves (`updateProject({ title })` /
   `updateFolder({ name })`), Esc cancels. The file bar shows `project.title` (file name in the tooltip).

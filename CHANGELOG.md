@@ -3,6 +3,16 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.27.0 — 2026-12-27
+
+### Added
+- **Back up everything** (My work): one `.slangbackup` file with every recording and its work, the folders, done
+  ticks, *To record again* / *Clips to fix* lists and settings (never the Airtable token). Shows when the last
+  backup was made.
+- **Restore from backup**: brings it all back, e.g. on a new web address (moving from Netlify to GitHub Pages) or
+  another device. Nothing is deleted; recordings already there are skipped. A backup file can also be dropped on
+  the page or opened with *Open project file*.
+
 ## 1.26.0 — 2026-12-27
 
 ### Added

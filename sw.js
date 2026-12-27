@@ -1,8 +1,8 @@
 // Offline support: cache the app so it opens without internet once installed.
-const CACHE = 'slang-audio-tool-v27';
+const CACHE = 'slang-audio-tool-v28';
 const FILES = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/zip.js', 'js/csv.js', 'js/denoise.js', 'js/audio.js', 'js/airtable.js', 'js/store.js', 'js/quality.js', 'js/projectfile.js', 'js/textfile.js', 'js/app.js',
+  'js/zip.js', 'js/csv.js', 'js/denoise.js', 'js/audio.js', 'js/airtable.js', 'js/store.js', 'js/quality.js', 'js/projectfile.js', 'js/textfile.js', 'js/backup.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {

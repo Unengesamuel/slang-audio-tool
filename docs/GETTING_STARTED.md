@@ -32,10 +32,20 @@ You do this **once**. After that, anyone on the team can open the link on a phon
 ### Moving from another address (e.g. Netlify)
 
 Saved work in **My work** lives in the browser **for one web address**. On the new GitHub Pages link, *My work*
-starts empty. Your work is still there at the old address. To bring it over, open the old address, open each
-recording you still need, choose **⋯ → Save project file**, then open those files on the new link (**Open project
-file** on the start screen). Recordings you have finished and exported don't need to be moved. Also send your team
-the new link.
+starts empty. Your work is still there at the old address. To bring it all over at once:
+
+1. On the **old** address, in **My work**, press **Back up everything**. One file downloads
+   (`slang-audio-backup-<date>.slangbackup`), holding every recording with its clips, text, notes, ✓ checks and
+   problem labels, plus your folders, the *done* ticks, the *To record again* and *Clips to fix* lists and your
+   settings. It is about the size of all your audio together.
+2. On the **new** link, in **My work**, press **Restore from backup** and pick that file.
+
+Do this on **each device** you used (phone and laptop each keep their own *My work*). Nothing is deleted when
+you restore, and restoring the same backup twice doesn't make copies. The Airtable token is never put in a backup:
+type it again on the new site. Also send your team the new link.
+
+**Back up everything** is also a good habit now and then: if the phone is lost or the browser's data is cleared, the
+backup file brings everything back.
 
 If the old address was on Netlify, stop it from rebuilding (every update there costs credits): Netlify → your
 project → **Project configuration → Build & deploy → Continuous deployment → Build settings → Configure → Stop

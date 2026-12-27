@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.26.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.27.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -356,6 +356,8 @@
         </li>`).join('');
 
     $('lib-totals').hidden = !projects.length;
+    $('backup-all').hidden = !lib.projects.length;
+    $('backup-info').textContent = lib.projects.length ? (saved.lastBackup ? `Last backup: ${fmtAgo(saved.lastBackup)}` : 'Not backed up yet') : '';
     if (projects.length) {
       const doneN = projects.filter((p) => p.done).length;
       const rec = projects.filter((p) => p.kind !== 'folder').reduce((s, p) => s + (p.duration || 0), 0);
@@ -370,7 +372,7 @@
     $('lib-empty').hidden = !empty;
     $('lib-empty').textContent = q ? `Nothing matches “${lib.query.trim()}”.`
       : lib.folderId ? 'This folder is empty. Open a recording or a folder of clips below — it will be saved here. You can also make folders inside it.'
-      : 'Nothing saved yet. Recordings you open are saved here automatically. Make folders (for example one per topic or batch) to keep them tidy.';
+      : 'Nothing saved yet. Recordings you open are saved here automatically. Make folders (for example one per topic or batch) to keep them tidy. Moving from another address or device? Press “Restore from backup”.';
     if (cached !== true) {
       const u = await SAT.store.usage();
       $('recent-usage').textContent = u && u.used ? `${fmtBytes(u.used)} used` : '';
@@ -478,6 +480,135 @@
     input.addEventListener('blur', () => finish(true));
     input.addEventListener('dblclick', (e) => e.stopPropagation());
   }
+
+  // ---- Back up everything / Restore from backup (js/backup.js): to move to a new web address or device
+  const PROJECT_META = ['id', 'kind', 'name', 'title', 'folderId', 'created', 'updated', 'done', 'clipCount', 'duration', 'clipDuration', 'notes', 'state'];
+  async function backupAll() {
+    if (S.cut.projectId) await saveProject(); // the open recording's latest work
+    busy('Getting your saved work ready…', 0);
+    try {
+      const [folders, list] = await Promise.all([SAT.store.listFolders(), SAT.store.listProjects()]);
+      const projects = [];
+      for (const p of list) {
+        const files = (await SAT.store.getFiles(p.id)).map((r) => ({ name: r.name, path: r.path, blob: r.blob }));
+        if (!files.length) continue; // its audio was never kept on this device
+        const meta = {};
+        PROJECT_META.forEach((k) => { if (p[k] !== undefined) meta[k] = p[k]; });
+        projects.push({ meta, files });
+      }
+      const at = saved.airtable || {};
+      const local = {
+        settings: S.settings, naming: S.naming, defaultLang: $('default-lang').value, languages: $('languages').value, rules: $('lang-rules').value,
+        rerecord: S.rerecord, problems: S.problems,
+        airtable: { link: at.link || '', useView: !!at.useView, idField: at.idField || '', audioField: at.audioField || '' }, // never the token
+      };
+      const file = await SAT.backup.build({ folders, projects, local, appVersion: APP_VERSION },
+        (d, t) => busy(`Packing the audio… ${Math.round((100 * d) / Math.max(1, t))}%`, d / Math.max(1, t)));
+      done();
+      download(file, file.name);
+      saved.lastBackup = Date.now();
+      save();
+      renderRecent(true);
+      toast(`Backup saved: ${plural(projects.length, 'recording', 'recordings')} and ${plural(folders.length, 'folder', 'folders')} (${fmtBytes(file.size)}). Keep the file safe; on the new site press “Restore from backup”.`, 9000);
+    } catch (err) {
+      console.error(err);
+      done();
+      toast('Backup failed: ' + err.message, 9000);
+    }
+  }
+  $('backup-all').addEventListener('click', backupAll);
+
+  async function restoreBackup(file) {
+    busy('Reading the backup…');
+    let data;
+    try { data = await SAT.backup.read(file); } catch (err) { done(); return toast(err.message, 8000); }
+    done();
+    const when = data.exported ? new Date(data.exported).toLocaleString() : 'an unknown date';
+    if (!confirm(`Restore ${plural(data.projects.length, 'recording', 'recordings')} and ${plural(data.folders.length, 'folder', 'folders')} from the backup of ${when}?\n\nNothing here is deleted. Recordings that are already here are skipped.`)) return;
+    const hadWork = lib.projects.length > 0;
+    try {
+      // folders, parents first; one with the same name in the same place is reused
+      const have = await SAT.store.listFolders();
+      const folderMap = new Map();
+      const pending = data.folders.slice();
+      for (let guard = 0; pending.length && guard < 1000; guard++) {
+        const i = pending.findIndex((f) => !f.parentId || folderMap.has(f.parentId) || !data.folders.some((x) => x.id === f.parentId));
+        if (i < 0) break;
+        const f = pending.splice(i, 1)[0];
+        const parent = f.parentId ? folderMap.get(f.parentId) || null : null;
+        let target = have.find((x) => x.name === f.name && (x.parentId || null) === parent);
+        if (!target) { target = await SAT.store.createFolder(f.name, parent); have.push(target); }
+        folderMap.set(f.id, target.id);
+      }
+      // recordings
+      const existing = await SAT.store.listProjects();
+      const idMap = new Map();
+      let added = 0, skipped = 0;
+      for (let n = 0; n < data.projects.length; n++) {
+        const { meta, files } = data.projects[n];
+        busy(`Restoring ${n + 1} of ${data.projects.length}: ${meta.title || meta.name}`, n / data.projects.length);
+        const bytes = files.reduce((s, f) => s + f.blob.size, 0);
+        const same = existing.find((p) => p.kind === meta.kind && p.name === meta.name && p.bytes === bytes);
+        if (same) { idMap.set(meta.id, same.id); skipped++; continue; }
+        const p = await SAT.store.createProject({ kind: meta.kind, name: meta.name, title: meta.title, folderId: meta.folderId ? folderMap.get(meta.folderId) || null : null, files, state: meta.state || {} });
+        idMap.set(meta.id, p.id);
+        const extra = {};
+        ['created', 'updated', 'done', 'clipCount', 'duration', 'clipDuration', 'notes'].forEach((k) => { if (meta[k] !== undefined) extra[k] = meta[k]; });
+        await SAT.store.updateProject(p.id, extra);
+        added++;
+      }
+      // problem reports point at their recording by id: point them at the restored copies
+      const remapKey = (key) => { const [old, ...rest] = String(key || '').split('|'); return idMap.has(old) ? [idMap.get(old), ...rest].join('|') : key; };
+      for (const [oldId, newId] of idMap) {
+        if (oldId === newId) continue;
+        const p = await SAT.store.getProject(newId);
+        const segs = p && p.state && p.state.segments;
+        if (segs && segs.some((s) => s.problem && s.problem.key)) {
+          segs.forEach((s) => { if (s.problem && s.problem.key) s.problem.key = remapKey(s.problem.key); });
+          await SAT.store.updateProject(newId, { state: p.state });
+        }
+      }
+      const local = data.local || {};
+      for (const x of local.rerecord || []) if (!S.rerecord.some((y) => y.id === x.id && y.text === x.text)) S.rerecord.push(x);
+      for (const x of local.problems || []) {
+        const item = Object.assign({}, x, { project: idMap.get(x.project) || x.project, key: remapKey(x.key) });
+        if (!S.problems.some((y) => y.key === item.key)) S.problems.push(item);
+      }
+      // a fresh site (nothing saved yet) takes over the settings too
+      if (!hadWork) {
+        if (local.settings) { Object.assign(S.settings, local.settings); settingsToUI(); }
+        if (local.naming) {
+          Object.assign(S.naming, local.naming);
+          $('seq-start').value = S.naming.start;
+          document.querySelectorAll('input[name="name-mode"]').forEach((r) => (r.checked = r.value === S.naming.mode));
+        }
+        if (typeof local.defaultLang === 'string') $('default-lang').value = local.defaultLang;
+        if (typeof local.languages === 'string') $('languages').value = local.languages;
+        if (typeof local.rules === 'string') $('lang-rules').value = local.rules;
+      }
+      if (local.airtable && local.airtable.link && !$('at-link').value.trim()) {
+        $('at-link').value = local.airtable.link;
+        if (local.airtable.idField) $('at-id-field').value = local.airtable.idField;
+        if (local.airtable.audioField) $('at-audio-field').value = local.airtable.audioField;
+        $('at-use-view').checked = !!local.airtable.useView;
+        atSaveConfig();
+      }
+      renderRerecord(); renderProblems(); save();
+      done();
+      await renderRecent();
+      toast(`Restored ${plural(added, 'recording', 'recordings')}${skipped ? ` (${skipped} already here, skipped)` : ''} and your folders and lists.${local.airtable && local.airtable.link ? ' Enter your Airtable token again when you send to Airtable.' : ''}`, 9000);
+    } catch (err) {
+      console.error(err);
+      done();
+      await renderRecent();
+      toast('Restore stopped: ' + err.message + ' What was restored so far is kept; you can run it again.', 9000);
+    }
+  }
+  $('restore-file').addEventListener('change', (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) restoreBackup(f);
+  });
 
   // ---- the "⋯" menu of a folder or recording
   function openItemMenu(item, anchor) {
@@ -848,6 +979,7 @@
   $('project-file').addEventListener('change', (e) => {
     const f = e.target.files[0];
     e.target.value = '';
+    if (f && SAT.backup.isBackupFile(f)) return restoreBackup(f);
     if (f) importProjectFile(f);
   });
 
@@ -1274,6 +1406,7 @@
     e.preventDefault();
     cutTab.classList.remove('drop');
     const dropped = await droppedFiles(e.dataTransfer);
+    if (dropped.length === 1 && SAT.backup.isBackupFile(dropped[0])) return restoreBackup(dropped[0]);
     if (dropped.length === 1 && SAT.projectFile.isProjectFile(dropped[0])) return importProjectFile(dropped[0]);
     const files = dropped.filter(isAudio);
     if (!files.length) return toast('That is not an audio file.');

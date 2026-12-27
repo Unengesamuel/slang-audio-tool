@@ -15,8 +15,22 @@
     for (let i = 0; i < data.length; i++) c = table[(c ^ data[i]) & 0xff] ^ (c >>> 8);
     return (c ^ 0xffffffff) >>> 0;
   }
+  /** CRC of a (possibly large) Blob, read in 8 MB pieces so it never has to be in memory all at once. */
+  async function crc32Blob(blob) {
+    let c = 0xffffffff;
+    const STEP = 8 * 1024 * 1024;
+    for (let pos = 0; pos < blob.size; pos += STEP) {
+      const d = new Uint8Array(await blob.slice(pos, pos + STEP).arrayBuffer());
+      for (let i = 0; i < d.length; i++) c = table[(c ^ d[i]) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  }
 
-  /** files: [{ path: "tiv/hello.wav", data: Uint8Array }] -> Blob */
+  /**
+   * files: [{ path: "tiv/hello.wav", data: Uint8Array }] -> Blob
+   * An entry can instead be { path, blob, crc } (crc from crc32Blob): the Blob goes into the ZIP as it is, without
+   * being copied into memory — for big backups.
+   */
   function makeZip(files) {
     const enc = new TextEncoder();
     const parts = [];
@@ -28,8 +42,8 @@
 
     for (const f of files) {
       const name = enc.encode(f.path);
-      const crc = crc32(f.data);
-      const size = f.data.length;
+      const crc = f.blob ? f.crc : crc32(f.data);
+      const size = f.blob ? f.blob.size : f.data.length;
 
       const h = new DataView(new ArrayBuffer(30));
       h.setUint32(0, 0x04034b50, true);
@@ -43,7 +57,7 @@
       h.setUint32(22, size, true);
       h.setUint16(26, name.length, true);
       h.setUint16(28, 0, true);
-      parts.push(h.buffer, name, f.data);
+      parts.push(h.buffer, name, f.blob || f.data);
 
       const c = new DataView(new ArrayBuffer(46));
       c.setUint32(0, 0x02014b50, true);
@@ -120,5 +134,5 @@
     return new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
   }
 
-  SAT.zip = { makeZip, readZip, crc32 };
+  SAT.zip = { makeZip, readZip, crc32, crc32Blob };
 })();
