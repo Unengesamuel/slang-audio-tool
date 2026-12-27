@@ -470,7 +470,9 @@ add a check to `tests/smoke.test.js`.
 
 ## 6. Publishing an update
 
-The live site (GitHub Pages) serves whatever is on the published branch.
+The live site (GitHub Pages) serves whatever is on the published branch. The empty `.nojekyll` file tells Pages to
+serve the files exactly as they are (no Jekyll processing). Avoid hosts that charge per deploy (Netlify's free plan
+costs 15 of 300 monthly credits per production deploy); GitHub Pages has no such limit for a public repo.
 
 1. Make your changes on a separate branch and run `npm test`.
 2. Add a line to `CHANGELOG.md` and bump `"version"` in `package.json` **and** `APP_VERSION` in `js/app.js`.

@@ -29,6 +29,18 @@ You do this **once**. After that, anyone on the team can open the link on a phon
 > **If the Pages option says you need to upgrade:** GitHub Pages is free only for **public** repositories.
 > Either make the repo public (**Settings → General → Danger Zone → Change visibility**; the repo contains only the app, never your recordings) or use Way B.
 
+### Moving from another address (e.g. Netlify)
+
+Saved work in **My work** lives in the browser **for one web address**. On the new GitHub Pages link, *My work*
+starts empty. Your work is still there at the old address. To bring it over, open the old address, open each
+recording you still need, choose **⋯ → Save project file**, then open those files on the new link (**Open project
+file** on the start screen). Recordings you have finished and exported don't need to be moved. Also send your team
+the new link.
+
+If the old address was on Netlify, stop it from rebuilding (every update there costs credits): Netlify → your
+project → **Project configuration → Build & deploy → Continuous deployment → Build settings → Configure → Stop
+builds**.
+
 ### Install it on your phone
 
 1. Open the link from step 6 on your phone.
