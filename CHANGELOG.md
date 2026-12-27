@@ -3,6 +3,13 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.26.0 — 2026-12-27
+
+### Added
+- **Rename in My work right in the list:** a ✏️ pencil next to every recording and folder name (and double-click
+  on a recording's name). Enter saves, Esc cancels, an empty name goes back to the file name. The new name also
+  shows in the file bar while working on the recording.
+
 ## 1.25.0 — 2026-12-27
 
 ### Fixed

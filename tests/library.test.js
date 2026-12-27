@@ -55,7 +55,7 @@ writeWav(recB, 4, 16000, speech);
       await page.waitForFunction((n) => [...document.querySelectorAll('#recent-list li[data-folder] .recent-name')].some((e) => e.textContent === n), name);
     };
     const openFolder = async (name) => {
-      await page.click(`#recent-list li[data-folder]:has(.recent-name:text-is("${name}"))`);
+      await page.click(`#recent-list li[data-folder]:has(.name-text:text-is("${name}"))`);
       await page.waitForFunction((n) => document.querySelector('#lib-path [aria-current="page"]').textContent === n, name);
     };
     const pathText = () => page.$$eval('#lib-path button', (els) => els.map((e) => e.textContent).join(' › '));
@@ -89,7 +89,7 @@ writeWav(recB, 4, 16000, speech);
 
     // ---------- rename ----------
     const menu = async (rowName, act) => {
-      await page.click(`#recent-list li:has(.recent-name:text-is("${rowName}")) [data-menu]`);
+      await page.click(`#recent-list li:has(.name-text:text-is("${rowName}")) [data-menu]`);
       await page.click(`#item-menu [data-act="${act}"]`);
     };
     await openFolder('Animals and Livestock');
@@ -126,7 +126,7 @@ writeWav(recB, 4, 16000, speech);
     await page.click('#move-dialog .sheet-head .icon-btn');
 
     // ---------- laptop: drag & drop onto a folder ----------
-    await page.locator('#recent-list li:has(.recent-name:text-is("old work.wav"))').dragTo(page.locator('#recent-list li[data-folder]:has(.recent-name:text-is("Animals and Livestock"))'));
+    await page.locator('#recent-list li:has(.name-text:text-is("old work.wav"))').dragTo(page.locator('#recent-list li[data-folder]:has(.name-text:text-is("Animals and Livestock"))'));
     await page.waitForFunction(() => ![...document.querySelectorAll('#recent-list .recent-name')].some((e) => e.textContent === 'old work.wav'));
     await openFolder('Animals and Livestock');
     check('dragging a recording onto a folder moves it there', (await names()).includes('old work.wav'));
@@ -146,6 +146,41 @@ writeWav(recB, 4, 16000, speech);
     await page.selectOption('#lib-sort', 'name');
     await page.waitForFunction(() => document.querySelector('#recent-list li[data-project] .recent-name').textContent.startsWith('ANI'));
     check('sort by name', (await page.$$eval('#recent-list li[data-project] .recent-name', (els) => els.map((e) => e.textContent))).join(' | ') === 'ANI 6051–6098 (Monday) | zebra talk.wav');
+
+    // ---------- rename right in the list ----------
+    const zRow = '#recent-list li[data-project]:has(.name-text:text-is("zebra talk.wav"))';
+    await page.click(`${zRow} [data-rename]`);
+    check('the pencil turns the name into a box to type in', (await page.inputValue('#recent-list .rename-input')) === 'zebra talk.wav');
+    await page.fill('#recent-list .rename-input', 'Zebra interview (Tuesday)');
+    await page.press('#recent-list .rename-input', 'Enter');
+    await page.waitForSelector('#recent-list .name-text:text-is("Zebra interview (Tuesday)")');
+    check('Enter saves the new name', /Renamed to “Zebra interview \(Tuesday\)”/.test(await page.textContent('#toast')));
+    const zNew = '#recent-list li[data-project]:has(.name-text:text-is("Zebra interview (Tuesday)"))';
+    await page.dblclick(`${zNew} .name-text`);
+    await page.fill('#recent-list .rename-input', 'something else');
+    await page.press('#recent-list .rename-input', 'Escape');
+    check('double-click also renames, and Esc cancels', !!(await page.$(zNew)) && !(await page.$('#recent-list .rename-input')));
+    await page.click(`${zNew} [data-resume]`);
+    await page.waitForSelector('#cut-editor:not([hidden])');
+    await page.waitForFunction(() => document.getElementById('overlay').hidden);
+    check('the file bar shows the new name (the file name on hover)', (await page.textContent('#cut-file-info')) === 'Zebra interview (Tuesday)' && (await page.getAttribute('#cut-file-info', 'title')) === 'File: zebra talk.wav');
+    await page.click('#cut-close');
+    await page.waitForSelector('#recent:not([hidden])');
+    await page.click(`${zNew} [data-rename]`);
+    await page.fill('#recent-list .rename-input', '');
+    await page.press('#recent-list .rename-input', 'Enter');
+    await page.waitForSelector(zRow);
+    check('an empty name goes back to the file name', true);
+    const fRow = '#recent-list li[data-folder]:has(.name-text:text-is("Animals and Livestock"))';
+    await page.click(`${fRow} [data-rename]`);
+    await page.fill('#recent-list .rename-input', 'Animals 2026');
+    await page.press('#recent-list .rename-input', 'Enter');
+    await page.waitForSelector('#recent-list li[data-folder] .name-text:text-is("Animals 2026")');
+    check('folders can be renamed the same way (without opening them)', !!(await page.$('#recent-list li[data-folder] .name-text:text-is("Animals 2026")')) && await page.isVisible('#recent-list li[data-project]'));
+    await page.click('#recent-list li[data-folder]:has(.name-text:text-is("Animals 2026")) [data-rename]');
+    await page.fill('#recent-list .rename-input', 'Animals and Livestock');
+    await page.press('#recent-list .rename-input', 'Enter');
+    await page.waitForSelector(fRow);
 
     // ---------- delete a folder with everything in it ----------
     await menu('Animals and Livestock', 'delete'); // the test answers OK to "Delete … and everything in it?"

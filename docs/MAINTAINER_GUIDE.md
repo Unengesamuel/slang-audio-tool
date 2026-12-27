@@ -242,6 +242,9 @@ speech level (90th percentile).
 - **Recording notes** (`#rec-notes`, `S.cut.notes`): stored in the project state (`projectState().notes`, so also in
   `.slangaudio` files) and in the project summary (first 300 characters, shown in *My work*). `renderNotes()` moves
   the box into the visible file bar (`#cut-head` or `#cut-batch`). The clip export adds `notes.txt`.
+- **Inline rename in My work:** `[data-rename]` pencil (and double-click on a recording's name) → `renameInline(li,
+  item)` swaps `.recent-name` for an `.rename-input`; Enter/blur saves (`updateProject({ title })` /
+  `updateFolder({ name })`), Esc cancels. The file bar shows `project.title` (file name in the tooltip).
 - **Done & lengths in My work:** `project.done` (set with `SAT.store.updateProject`, via `setProjectDone()`;
   `S.cut.done` while open, `renderDone()` for the file-bar button `[data-mark-done]`). `projectSummary()` saves
   `clipDuration` (sum of clip lengths); `clipSeconds(p)` falls back to the saved clips for older projects.

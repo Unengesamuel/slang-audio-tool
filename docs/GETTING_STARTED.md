@@ -207,6 +207,10 @@ like, e.g. *Animals and Livestock › Batch 1 › Week 3*.
   top (*My work › Animals and Livestock › Batch 1*) takes you back up.
 - **New work is saved in the folder you have open.** Open the right folder first, then choose the recording (or
   folder of clips). The editor shows where it is saved, e.g. *in My work › Animals and Livestock › Batch 1*.
+- **Rename right in the list:** press the ✏️ pencil next to a recording's or folder's name (or double-click a
+  recording's name on a laptop), type the new name and press **Enter**. **Esc** cancels. Renaming a recording doesn't
+  change the audio file; the new name also shows at the top while you work on it. Clear the name to go back to the
+  file name.
 - **⋯** next to a recording or folder:
   - **Rename…**: give a recording a tidier name (it doesn't change the audio file, and opening the same file again
     still finds it);

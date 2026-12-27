@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.25.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.26.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -338,14 +338,14 @@
         const what = [n.folders ? plural(n.folders, 'folder', 'folders') : '', plural(n.projects, 'recording', 'recordings'), doneHere ? `${doneHere} done` : ''].filter(Boolean).join(' · ');
         return `<li class="lib-folder" data-folder="${esc(f.id)}"${draggable}>
           <span class="file-icon">${icon('folder')}</span>
-          <div class="recent-main"><div class="recent-name">${esc(f.name)}</div><div class="recent-meta">${what}</div>${pathLine(f.parentId)}</div>
+          <div class="recent-main"><div class="recent-name"><span class="name-text">${esc(f.name)}</span><button class="icon-btn rename-btn" type="button" data-rename title="Rename" aria-label="Rename folder ${esc(f.name)}">${icon('pencil')}</button></div><div class="recent-meta">${what}</div>${pathLine(f.parentId)}</div>
           <button class="icon-btn" data-menu title="More" aria-label="More for folder ${esc(f.name)}">${icon('more')}</button>
         </li>`;
       }).join('') +
       projects.map((p) => `<li data-project="${esc(p.id)}"${draggable}${p.done ? ' class="is-done"' : ''}>
           <button class="rev-btn done-tick" type="button" data-done aria-pressed="${!!p.done}" title="${p.done ? 'Done — click to undo' : 'Mark as done'}" aria-label="${esc(projectTitle(p))} done">${icon('check')}</button>
           <div class="recent-main">
-            <div class="recent-name" title="${esc(p.title ? p.title + ' — file: ' + p.name : p.name)}">${icon(p.kind === 'folder' ? 'folder' : 'file')}${esc(projectTitle(p))}${p.done ? ' <span class="tag done-tag">Done</span>' : ''}</div>
+            <div class="recent-name" title="${esc(p.title ? p.title + ' — file: ' + p.name : p.name)}">${icon(p.kind === 'folder' ? 'folder' : 'file')}<span class="name-text">${esc(projectTitle(p))}</span><button class="icon-btn rename-btn" type="button" data-rename title="Rename" aria-label="Rename ${esc(projectTitle(p))}">${icon('pencil')}</button>${p.done ? ' <span class="tag done-tag">Done</span>' : ''}</div>
             <div class="recent-lengths">${lengthsText(p)}</div>
             <div class="recent-meta">${p.kind === 'folder' ? 'Folder of clips · ' : ''}${p.clipCount || 0} clip${p.clipCount === 1 ? '' : 's'} · ${fmtBytes(p.bytes || 0)} · saved ${fmtAgo(p.updated)}</div>
             ${p.notes ? `<div class="recent-note" title="${esc(p.notes)}">📝 ${esc(p.notes)}</div>` : ''}
@@ -418,7 +418,9 @@
   $('recent-list').addEventListener('click', async (e) => {
     const li = e.target.closest('li[data-project], li[data-folder]');
     if (!li) return;
+    if (e.target.closest('.rename-input')) return; // typing a new name
     const item = li.dataset.folder ? { type: 'folder', id: li.dataset.folder } : { type: 'project', id: li.dataset.project };
+    if (e.target.closest('[data-rename]')) return renameInline(li, item);
     if (e.target.closest('[data-menu]')) return openItemMenu(item, e.target.closest('[data-menu]'));
     if (item.type === 'folder') return openLibraryFolder(item.id);
     if (e.target.closest('[data-done]')) {
@@ -430,6 +432,52 @@
     }
     if (e.target.closest('[data-resume]')) return resumeProject(item.id);
   });
+
+  // double-click a recording's name to rename it (laptop; a click on a folder already opens it)
+  $('recent-list').addEventListener('dblclick', (e) => {
+    const name = e.target.closest('.recent-name');
+    const li = name && name.closest('li[data-project]');
+    if (!li || e.target.closest('.rename-input')) return;
+    e.preventDefault();
+    renameInline(li, li.dataset.folder ? { type: 'folder', id: li.dataset.folder } : { type: 'project', id: li.dataset.project });
+  });
+  /** Rename a recording or folder right in the list: Enter (or clicking away) saves, Esc cancels. */
+  function renameInline(li, item) {
+    const isFolder = item.type === 'folder';
+    const thing = isFolder ? folderById(item.id) : lib.projects.find((p) => p.id === item.id);
+    if (!thing) return;
+    const box = li.querySelector('.recent-name');
+    const old = isFolder ? thing.name : projectTitle(thing);
+    const input = document.createElement('input');
+    input.className = 'rename-input';
+    input.value = old;
+    input.setAttribute('aria-label', isFolder ? 'New folder name' : 'New name for this recording');
+    input.placeholder = isFolder ? 'Folder name' : thing.name;
+    const keepHtml = box.innerHTML;
+    box.innerHTML = '';
+    box.appendChild(input);
+    li.draggable = false;
+    li.classList.add('renaming');
+    input.focus();
+    input.select();
+    let finished = false;
+    const finish = async (keep) => {
+      if (finished) return;
+      finished = true;
+      const name = input.value.trim().replace(/\s+/g, ' ');
+      if (!keep || name === old || (isFolder && !name)) { box.innerHTML = keepHtml; li.classList.remove('renaming'); return renderRecent(true); }
+      if (isFolder) await SAT.store.updateFolder(item.id, { name });
+      else await SAT.store.updateProject(item.id, { title: !name || name === thing.name ? '' : name });
+      await renderRecent();
+      toast(name ? `Renamed to “${name}”.` : `Back to the file name “${thing.name}”.`);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('dblclick', (e) => e.stopPropagation());
+  }
 
   // ---- the "⋯" menu of a folder or recording
   function openItemMenu(item, anchor) {
@@ -1344,7 +1392,8 @@
     $('cut-batch').hidden = false;
     setNamesFolded(namesConfigured());
     S.cut.finished = false;
-    $('batch-name').textContent = label;
+    $('batch-name').textContent = (project && project.title) || label;
+    $('batch-name').title = project && project.title ? 'Folder: ' + label : '';
     syncAuto();
     renderBatchInfo();
     renderSegments();
@@ -1433,7 +1482,8 @@
       S.cut.finished = false;
       $('cut-empty').hidden = true;
       $('recent').hidden = true;
-      $('cut-file-info').textContent = f.name;
+      $('cut-file-info').textContent = (project && project.title) || f.name; // the name given in My work, if any
+      $('cut-file-info').title = project && project.title ? 'File: ' + f.name : '';
       syncAuto();
       renderSegments();
       resizeCanvas();
