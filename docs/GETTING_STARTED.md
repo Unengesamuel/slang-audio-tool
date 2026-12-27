@@ -123,11 +123,17 @@ If you have the text of the recording (the sentences, with or without their IDs)
    - **Expand** (top of *Check the clips*) shows the list across the whole page: the clip you are fixing on the left,
      and every clip as one wide row: *number · ▶ · ID · sentence · labels · length · ✓*. Much easier for going
      through many clips on a laptop. **Side panel** puts it back. The app remembers your choice.
-   - **Fixing one clip re-fits the rest.** When you change where a clip *ends* (drag the edge, type the time, ±, or
-     *Set to playhead*), the clips after it are cut to their sentences again, starting from your new end. So if
-     one clip swallowed the next sentence, fixing it puts the following clips back in line. Clips you have ticked ✓
-     or adjusted yourself are never moved (re-fitting stops at the next one). One **Undo** puts everything back.
-     Turn it off with **Re-fit the next clips when I fix an end** under *Looks right — next clip*.
+   - **Fixing one clip re-fits the rest, but only when it matters.** When you change where a clip *ends* (drag the
+     edge, type the time, ±, or *Set to playhead*) and that **cuts off real speech** (more than about 0.7 s of
+     talking) or **stretches the clip into the next one**, the clips after it are cut to their sentences again.
+     They start after a small gap following your new end, never touching it. So if one clip swallowed the next
+     sentence, fixing it puts the following clips back in line.
+   - **Small trims leave the rest alone.** Pulling an end back a little (a breath, a tail, a click) or out into the
+     silence doesn't move any other clip.
+   - The message after a re-fit has a **Keep them where they were** button: it puts the next clips back and keeps
+     your own edit. Clips you have ticked ✓ or adjusted yourself are never moved (re-fitting stops at the next one).
+     One **Undo** puts everything back. Turn re-fitting off completely with **Re-fit the next clips when I fix an
+     end** under *Looks right — next clip*.
      Tip: work from the top down and fix the first clip that is wrong. Usually the rest follow.
      **Split** and **Join next** do the same: split a clip that holds two sentences, and the first part keeps its
      sentence while the clips after it are re-fitted from the cut; join two pieces of one sentence, and the clips

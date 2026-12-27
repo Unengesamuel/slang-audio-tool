@@ -614,6 +614,11 @@ legend { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-
   max-width: min(92vw, 520px); box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: rise .18s ease-out;
 }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
+.toast-action {
+  margin-left: .35rem; background: none; border: 1px solid rgba(255,255,255,.45); color: #fff; border-radius: 7px;
+  padding: .2rem .6rem; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.toast-action:hover { background: rgba(255,255,255,.12); }
 
 /* ---------- Laptop & desktop: workspace layout ----------
    The Clips panel becomes a sidebar on the right that stays on screen while scrolling, so the waveform,

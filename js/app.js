@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.27.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.28.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -21,9 +21,18 @@
   }
 
   let toastTimer;
-  function toast(msg, ms) {
+  /** A short message at the bottom. action: { label, run } adds a button (the message then closes when it's pressed). */
+  function toast(msg, ms, action) {
     const t = $('toast');
     t.textContent = msg;
+    if (action) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'toast-action';
+      b.textContent = action.label;
+      b.addEventListener('click', () => { t.hidden = true; clearTimeout(toastTimer); action.run(); });
+      t.append(' ', b);
+    }
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (t.hidden = true), ms || 3000);
@@ -1964,12 +1973,13 @@
     const seg = c.segments[c.selected];
     if (!seg || !isFinite(value)) return;
     checkpoint();
+    const oldEnd = seg.end;
     if (edge === 'start') seg.start = clamp(value, 0, seg.end - 0.05);
     else seg.end = clamp(value, seg.start + 0.05, c.duration);
     seg.forced = false; // the user has checked/adjusted it
     seg.edited = true;
     sortSegments();
-    if (edge === 'end') refitAfter(seg);
+    if (edge === 'end') refitAfter(seg, oldEnd);
     syncAuto();
     renderSegments();
     drawWave();
@@ -2305,25 +2315,58 @@
     return true;
   }
 
-  function refitAfter(seg) {
+  /** Seconds of speech (frames above the speech level) in the recording between a and b. */
+  function speechSeconds(a, b) {
+    const c = S.cut;
+    if (!(b > a)) return 0;
+    if (c._thr == null) c._thr = SAT.audio.suggestThreshold(c.samples, c.sr);
+    const db = SAT.audio.frameDb(c.samples.subarray(Math.floor(a * c.sr), Math.min(c.samples.length, Math.ceil(b * c.sr))), c.sr, 0.01);
+    let n = 0;
+    for (let k = 0; k < db.length; k++) if (db[k] > c._thr) n++;
+    return n * 0.01;
+  }
+  const REFIT_SPEECH = 0.7; // cutting off less talking than this is a trim (a breath, a tail): the next clips stay
+  const REFIT_GAP = 0.12;   // a re-fitted next clip never starts closer than this to the edited end
+
+  /**
+   * The end of `seg` was moved by hand (it was at oldEnd). Re-fit the clips after it only when that changes which
+   * audio belongs to which sentence: real speech was cut off the end, or the end now runs into the next clip.
+   * Small trims leave the next clips exactly where they are.
+   */
+  function refitAfter(seg, oldEnd) {
     const c = S.cut;
     if (S.settings.refit === false || c.batch || !c.samples || S.sentences.length !== c.segments.length) return 0;
     const i = c.segments.indexOf(seg);
     if (i < 0 || i >= c.segments.length - 1) return 0;
+    const next = c.segments[i + 1];
+    if (oldEnd != null) {
+      const intoNext = seg.end > next.start + 0.02;
+      const cutOff = seg.end < oldEnd ? speechSeconds(seg.end, Math.min(oldEnd, next.start)) : 0;
+      if (!intoNext && cutOff < REFIT_SPEECH) return 0;
+    }
     let j = i + 1;
     while (j < c.segments.length && !c.segments[j].reviewed && !c.segments[j].edited) j++;
     const n = j - (i + 1);
     if (!n) return 0;
-    const from = seg.end, to = j < c.segments.length ? c.segments[j].start : c.duration;
+    const from = Math.min(seg.end + REFIT_GAP, c.duration), to = j < c.segments.length ? c.segments[j].start : c.duration;
     const clips = fitSentences(from, to, i + 1, j);
     if (clips.length !== n) return 0;
+    const before = c.segments.slice(i + 1, j).map((s) => ({ s, start: s.start, end: s.end, forced: s.forced }));
     clips.forEach((x, k) => {
       const s = c.segments[i + 1 + k];
       s.start = clamp(from + x.start, from, to);
       s.end = clamp(from + x.end, s.start + 0.05, to);
       s.forced = !!x.weak;
     });
-    toast(`The next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted to the text after ${seg.name || 'this clip'}. (Undo puts them back.)`, 5000);
+    toast(`The next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted to the text after ${seg.name || 'this clip'}.`, 7000, {
+      label: 'Keep them where they were',
+      run: () => {
+        checkpoint();
+        before.forEach((b) => { b.s.start = b.start; b.s.end = b.end; b.s.forced = b.forced; });
+        sortSegments(); syncAuto(); renderSegments(); drawWave(); save();
+        toast('The next clips are back where they were. Only your edit was kept.');
+      },
+    });
     return n;
   }
   $('seg-start').addEventListener('change', (e) => setEdge('start', parseFloat(e.target.value)));
@@ -3346,7 +3389,7 @@
       if (!changed) { history.undo.pop(); renderHistory(); } // nothing changed
       else { d.seg.forced = false; d.seg.edited = true; }
       sortSegments();
-      if (changed && d.which === 'end') refitAfter(d.seg);
+      if (changed && d.which === 'end') refitAfter(d.seg, d.orig.end);
       syncAuto(); renderSegments(); save();
     } else if (d.mode === 'pan' && moved) {
       // just scrolled

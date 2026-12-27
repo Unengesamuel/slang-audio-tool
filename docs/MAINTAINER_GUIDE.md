@@ -242,6 +242,11 @@ speech level (90th percentile).
 - **Recording notes** (`#rec-notes`, `S.cut.notes`): stored in the project state (`projectState().notes`, so also in
   `.slangaudio` files) and in the project summary (first 300 characters, shown in *My work*). `renderNotes()` moves
   the box into the visible file bar (`#cut-head` or `#cut-batch`). The clip export adds `notes.txt`.
+- **When re-fitting runs:** `refitAfter(seg, oldEnd)` only re-fits when the new end runs into the next clip, or
+  when the audio cut off (old end → new end, up to the next clip) holds at least `REFIT_SPEECH` (0.7 s) of speech
+  (`speechSeconds`). Re-fitted clips start at least `REFIT_GAP` (0.12 s) after the edited end. The toast's
+  **Keep them where they were** button (`toast(msg, ms, { label, run })`) restores the next clips as their own undo
+  step.
 - **Back up everything / Restore (js/backup.js):** `backupAll()` writes one `.slangbackup` ZIP (`backup.json` with
   folders, project records incl. `state`, and the localStorage lists/settings without the Airtable token, plus
   `audio/<n>/<k>/<name>`). Audio Blobs go into the ZIP unread (`makeZip` accepts `{ path, blob, crc }`,

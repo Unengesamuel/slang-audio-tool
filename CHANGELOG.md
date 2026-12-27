@@ -3,6 +3,16 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.28.0 — 2026-12-27
+
+### Changed
+- **Re-fitting gets out of the way.** Fixing a clip's end re-fits the clips after it only when it cuts off real
+  speech (more than ~0.7 s) or runs into the next clip. Small trims (a breath, a tail) leave every other clip where
+  it is. Re-fitted clips now start after a small gap instead of right at the edited end.
+
+### Added
+- A **Keep them where they were** button in the re-fit message: puts the next clips back, keeps your own edit.
+
 ## 1.27.0 — 2026-12-27
 
 ### Added

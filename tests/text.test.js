@@ -191,6 +191,7 @@ fs.writeFileSync(oldDoc, 'not really');
     let after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
     check('fixing where clip 1 ends re-fits clips 2 and 3 to their sentences', fits(after, 1) && fits(after, 2), JSON.stringify(after.map((p) => p.map((x) => x.toFixed(2)))));
     check('…and says so', /re-fitted to the text/.test(await toastText()));
+    check('…leaving a gap after the edited end (the next clip never touches it)', after[1][0] >= 3.2 + 0.11, after[1][0].toFixed(3));
     await page.click('#btn-undo');
     after = await page.evaluate(() => SAT.state.cut.segments.map((s) => s[1] ? [s.start, s.end] : [s.start, s.end]));
     check('one Undo puts all three back', after[0][1] === 5.0 && after[1][0] === 5.1 && after[2][0] === 6.0, JSON.stringify(after));
@@ -211,7 +212,38 @@ fs.writeFileSync(oldDoc, 'not really');
     after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
     check('with the switch off, only the edited clip changes', after[1][0] === 5.1 && after[2][0] === 6.0);
     await page.check('#refit-on');
-    await page.evaluate((g) => SAT.state.cut.segments.forEach((s, k) => Object.assign(s, { start: g[k][0], end: g[k][1], edited: false, reviewed: false })), good);
+    // "Keep them where they were": the re-fit is put back, the edit stays
+    await messUp();
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.fill('#seg-end', '3.2');
+    await page.press('#seg-end', 'Tab');
+    await page.click('#toast .toast-action');
+    after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('"Keep them where they were" puts the next clips back and keeps the edit', after[0][1] === 3.2 && after[1][0] === 5.1 && after[2][0] === 6.0, JSON.stringify(after));
+    const reset = () => page.evaluate((g) => SAT.state.cut.segments.forEach((s, k) => Object.assign(s, { start: g[k][0], end: g[k][1], edited: false, reviewed: false })), good);
+    // a small trim (a tail, a breath, a little of the last word) leaves the next clips alone
+    await reset();
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.fill('#seg-end', String(truth[0][1] - 0.2));
+    await page.press('#seg-end', 'Tab');
+    after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('a small trim of a clip\'s end leaves the clips after it where they are', after[1][0] === good[1][0] && after[1][1] === good[1][1] && after[2][0] === good[2][0], JSON.stringify(after));
+    // the same by dragging the end a little on the waveform: nothing else moves
+    await reset();
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.click('#btn-zoom-fit');
+    await page.waitForTimeout(100);
+    await page.$eval('#wave', (cv) => cv.scrollIntoView({ block: 'center' }));
+    const box = await page.$eval('#wave', (cv) => { const r = cv.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const vw = await page.evaluate(() => [SAT.state.cut.viewStart, SAT.state.cut.viewDur]);
+    const xAt = (t) => box.x + ((t - vw[0]) / vw[1]) * box.w;
+    await page.mouse.move(xAt(good[0][1]), box.y + box.h / 2);
+    await page.mouse.down();
+    await page.mouse.move(xAt(good[0][1] - 0.3), box.y + box.h / 2, { steps: 5 });
+    await page.mouse.up();
+    after = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('dragging a clip\'s end back a little on the waveform leaves the next clips alone', after[0][1] < good[0][1] - 0.1 && after[1][0] === good[1][0] && after[2][0] === good[2][0], JSON.stringify(after));
+    await reset();
 
     // ---------- a clip that does not fit its text ----------
     await page.click('#names-toggle').catch(() => {}); // open step 1 if folded
