@@ -355,6 +355,38 @@ fs.writeFileSync(oldDoc, 'not really');
     await page.click('#rerecord-list [data-rr-remove="0"]');
     check('an item can be removed when it has been recorded', await page.isHidden('#rerecord'));
 
+    // ---------- Split / Join keep the clips matched to the text ----------
+    const setClips = (list) => page.evaluate((l) => {
+      const c = SAT.state.cut;
+      c.segments = l.map(([a, b]) => ({ start: a, end: b, name: '', lang: '', customName: false, customLang: false }));
+      c.selected = 0;
+    }, list);
+    const fiveText = 'SP_1\tWe planted the maize early\nSP_2\tThank you\nSP_3\tThank you\nSP_4\tThe rain came late this year\nSP_5\tGood night';
+    // clip 1 swallowed takes 1+2, so every clip after it is one take late (the last one is a piece of take 5)
+    await setClips([[0.35, 3.15], [3.65, 4.55], [5.05, 6.55], [7.05, 7.6], [7.6, 8.15]]);
+    if (await page.isHidden('#sentences')) await page.click('#names-toggle');
+    await page.fill('#sentences', fiveText);
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.evaluate(() => { SAT.state.cut.playhead = 2.0; });
+    await page.click('#btn-split-here');
+    rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end, s.name]));
+    check('Split with the text: still one clip per sentence', rs.length === 5 && rs.map((s) => s[2]).join() === 'SP_1,SP_2,SP_3,SP_4,SP_5', rs.map((s) => s[2]).join());
+    check('…the first part keeps its sentence and the rest are re-fitted onto the right takes', rs.every((s, k) => inTake(s, k)), JSON.stringify(rs.map((s) => [s[0].toFixed(2), s[1].toFixed(2)])));
+    check('…and it says so', /re-fitted from the cut/.test(await toastText()));
+    // take 1 was cut in two pieces, and the last clip swallowed takes 4+5
+    await setClips([[0.35, 1.05], [1.05, 1.75], [2.25, 3.15], [3.65, 4.55], [5.05, 8.15]]);
+    if (await page.isHidden('#sentences')) await page.click('#names-toggle');
+    await page.fill('#sentences', fiveText);
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    await page.click('#btn-merge');
+    rs = await page.evaluate(() => SAT.state.cut.segments.map((s) => [s.start, s.end]));
+    check('Join with the text: the joined clip is one sentence and the rest are re-fitted', rs.length === 5 && rs.every((s, k) => inTake(s, k)), JSON.stringify(rs.map((s) => [s[0].toFixed(2), s[1].toFixed(2)])));
+    // an extra clip added by hand: the app says the clips no longer match
+    await page.evaluate(() => { const c = SAT.state.cut; c.segments.push({ start: 8.3, end: 8.9, name: '', lang: '', customName: false, customLang: false }); });
+    await page.click('#seg-list li[data-i="0"] .seg-name');
+    const warn = await page.textContent('#text-mismatch');
+    check('when clips and sentences stop matching, it says so', await page.isVisible('#text-mismatch') && /6 clips, 5 sentences/.test(warn), warn);
+
     check('no JavaScript errors', errors.length === 0, errors.join(' | '));
   } catch (e) {
     check('test ran to the end', false, e.message.split('\n').slice(0, 6).join(' / '));

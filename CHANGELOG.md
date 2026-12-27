@@ -3,6 +3,18 @@
 All notable changes to Slang Audio. Newest first.
 When you release, add a section here, bump `version` in `package.json`, and bump the cache name in `sw.js`.
 
+## 1.25.0 — 2026-12-27
+
+### Fixed
+- **Re-fitting stopped working after a Split** (or Join / adding a clip): one clip more or less than sentences
+  quietly turned re-fitting off. Now **Split** keeps the first part's sentence and re-fits the clips after it from
+  the cut, and **Join next** treats the joined clip as one sentence and re-fits the rest, so clips and sentences
+  stay matched.
+
+### Added
+- A note under *Looks right — next clip* when clips and sentences no longer match (e.g. *202 clips, 201
+  sentences*), saying how to fix it.
+
 ## 1.24.0 — 2026-12-27
 
 ### Added

@@ -107,6 +107,10 @@ If you have the text of the recording (the sentences, with or without their IDs)
      or adjusted yourself are never moved (re-fitting stops at the next one). One **Undo** puts everything back.
      Turn it off with **Re-fit the next clips when I fix an end** under *Looks right — next clip*.
      Tip: work from the top down and fix the first clip that is wrong. Usually the rest follow.
+     **Split** and **Join next** do the same: split a clip that holds two sentences, and the first part keeps its
+     sentence while the clips after it are re-fitted from the cut; join two pieces of one sentence, and the clips
+     after it are re-fitted with one clip more. If the number of clips and sentences ever stops matching (e.g. you
+     added a clip by hand), a yellow note under *Looks right* tells you, because re-fitting is off until they match.
    - **A sentence said twice (or a cough, chatter):** select the clip with the extra take and press the 🗑 delete
      button (or **Delete**). The audio is dropped but **no sentence is lost**: the clips after it are re-fitted, so
      every sentence keeps its clip. Ticked ✓ and hand-fixed clips stay put. If one clip holds both takes, first

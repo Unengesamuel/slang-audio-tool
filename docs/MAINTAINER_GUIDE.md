@@ -218,6 +218,10 @@ speech level (90th percentile).
   the project), or to the end of the recording, with those clips' sentences and the recording's threshold
   (`c._thr`). It moves only those clips' start/end/forced (names and ✓ stay), inside the same undo step as the
   edit. About 0.1 s for 200 clips.
+- **Split / Join with text** (`splitAtPlayhead`, `joinWithNext`): when `textMatched()` (one clip per sentence, re-fit
+  on), they call `refitSpan(sa, sb, ia, ib, from, to)` so the count stays matched. A split fits sentences i+1…
+  from the cut; a join fits them after the joined clip with one clip more. `#text-mismatch` shows when clips and
+  sentences differ (re-fit, delete-as-repeat and *Not in the recording* need them equal).
 - **Delete with text** (`deleteExtraAudio(d)`, from `deleteSegment`): with one clip per sentence, a deleted clip is
   audio that isn't in the text (a repeat). Sentences d … J-1 (J = next `reviewed`/`edited` clip) are fitted with
   `fitSentences()` into the audio between the deleted clip's end and clip J. The clip objects are reused, plus one

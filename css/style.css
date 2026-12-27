@@ -284,6 +284,7 @@ h3.step-title { align-items: center; gap: .5rem; }
 .fields.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #csv-sheet-row { margin-bottom: .6rem; }
 .review-row { flex-wrap: wrap; }
+.text-mismatch { flex: 1 1 100%; margin: 0; padding: .45rem .6rem; border-radius: var(--radius-sm); font-size: .84rem; background: color-mix(in srgb, #d9a400 16%, transparent); }
 .refit-row { flex: 1 1 100%; display: flex; flex-direction: row; justify-content: flex-start; text-align: left; align-items: center; gap: .45rem; font-size: .84rem; color: var(--muted); cursor: pointer; }
 .seg-sentence .skip-sentence { display: block; margin-top: .35rem; padding: .2rem 0; font-size: .82rem; color: var(--danger, #b3261e); }
 /* "done" and lengths in My work */

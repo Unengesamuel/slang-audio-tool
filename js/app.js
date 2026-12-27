@@ -3,7 +3,7 @@
   const SAT = window.SAT;
   const $ = (id) => document.getElementById(id);
   const STORE = 'slang-audio-tool:v1';
-  const APP_VERSION = '1.24.0'; // keep in step with package.json; written into project files
+  const APP_VERSION = '1.25.0'; // keep in step with package.json; written into project files
 
   // ------------------------------------------------------------------ utils
   function fmt(t) {
@@ -1654,6 +1654,13 @@
     $('review-row').hidden = !seg;
     renderProblemBox(seg);
     $('refit-row').hidden = !(seg && !c.batch && S.sentences.length === c.segments.length && c.segments.length > 1);
+    const off = !c.batch && S.sentences.length > 1 && c.segments.length > 0 && S.sentences.length !== c.segments.length;
+    $('text-mismatch').hidden = !off;
+    if (off) {
+      const more = c.segments.length > S.sentences.length;
+      $('text-mismatch').innerHTML = `<b>${c.segments.length} clips, ${S.sentences.length} sentences</b> — they no longer match, so clips are not re-fitted after an edit and names may be off. `
+        + (more ? 'Delete or join the extra clip (or Undo the last split / added clip).' : 'A sentence has no clip: split a clip, or mark a sentence <i>Not in the recording</i>.');
+    }
     if (seg) {
       $('seg-title').textContent = 'Clip ' + (c.selected + 1);
       if (document.activeElement !== $('seg-name')) $('seg-name').value = seg.name;
@@ -2062,6 +2069,26 @@
 
   $('seg-sentence').addEventListener('click', (e) => { if (e.target.closest('[data-skip-sentence]')) removeSentence(S.cut.selected); });
 
+  /** One clip per sentence (the clips were cut to the text), so edits can re-fit the clips after them. */
+  const textMatched = () => !S.cut.batch && !!S.cut.samples && S.sentences.length > 1 && S.sentences.length === S.cut.segments.length && S.settings.refit !== false;
+  /** Fit sentences [sa, sb) into the audio from..to, in place of clips [ia, ib). Returns how many, 0 if it can't. */
+  function refitSpan(sa, sb, ia, ib, from, to) {
+    const c = S.cut;
+    if (sb <= sa) return 0;
+    const clips = fitSentences(from, to, sa, sb);
+    if (clips.length !== sb - sa) return 0;
+    const reuse = c.segments.slice(ia, ib);
+    const fresh = clips.map((x, k) => {
+      const s = reuse[k] || { name: '', lang: '', customName: false, customLang: false };
+      s.start = clamp(from + x.start, from, to);
+      s.end = clamp(from + x.end, s.start + 0.05, to);
+      s.forced = !!x.weak; s.reviewed = false; s.edited = false;
+      return s;
+    });
+    c.segments.splice(ia, ib - ia, ...fresh);
+    return fresh.length;
+  }
+
   function deleteExtraAudio(d) {
     const c = S.cut, segs = c.segments, N = segs.length;
     if (c.batch || !c.samples || S.sentences.length !== N || N < 2) return false;
@@ -2186,14 +2213,23 @@
     if (i < 0) return toast('Put the playhead inside a clip first (tap the waveform where you want to cut).', 5000);
     if (player.playing) { c.playhead = t; player.stop(); }
     checkpoint();
+    const matched = textMatched();
     const a = c.segments[i];
-    const b = Object.assign({}, a, { start: t, forced: false, name: '', customName: false });
+    const b = Object.assign({}, a, { start: t, forced: false, name: '', customName: false, reviewed: false, edited: false, problem: null });
     a.end = t;
     a.forced = false;
     c.segments.splice(i + 1, 0, b);
     c.selected = i + 1;
+    // with the text: the first part keeps its sentence; the next sentences are fitted again from the cut on
+    let n = 0;
+    if (matched) {
+      a.edited = true;
+      let J = i + 2;
+      while (J < c.segments.length && !c.segments[J].reviewed && !c.segments[J].edited) J++;
+      n = refitSpan(i + 1, J - 1, i + 1, J, t, J < c.segments.length ? c.segments[J].start : c.duration);
+    }
     syncAuto(); renderSegments(); drawWave(); save();
-    toast(`Split clip ${i + 1} in two.`);
+    toast(n ? `Split clip ${i + 1}: the first part keeps its sentence, and the next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted from the cut.` : `Split clip ${i + 1} in two.`, n ? 6000 : 3000);
   }
   /** Join the selected clip with the one after it. */
   function joinWithNext() {
@@ -2201,12 +2237,21 @@
     const i = c.selected;
     if (c.batch || i < 0 || i >= c.segments.length - 1) return toast('Select a clip that has another clip after it.');
     checkpoint();
+    const matched = textMatched();
     const a = c.segments[i], b = c.segments[i + 1];
     a.end = Math.max(a.end, b.end);
     a.forced = false;
     c.segments.splice(i + 1, 1);
+    // with the text: the joined clip is one sentence; the sentences after it are fitted again (one clip more)
+    let n = 0;
+    if (matched) {
+      a.edited = true;
+      let J = i + 1;
+      while (J < c.segments.length && !c.segments[J].reviewed && !c.segments[J].edited) J++;
+      n = refitSpan(i + 1, J + 1, i + 1, J, a.end, J < c.segments.length ? c.segments[J].start : c.duration);
+    }
     syncAuto(); renderSegments(); drawWave(); save();
-    toast(`Joined clips ${i + 1} and ${i + 2}.`);
+    toast(n ? `Joined clips ${i + 1} and ${i + 2} into one sentence; the next ${n === 1 ? 'clip was' : n + ' clips were'} re-fitted.` : `Joined clips ${i + 1} and ${i + 2}.`, n ? 6000 : 3000);
   }
   function stepClip(dir) {
     const c = S.cut;

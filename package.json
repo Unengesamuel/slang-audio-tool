@@ -1,6 +1,6 @@
 {
   "name": "slang-audio-tool",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "private": true,
   "description": "Browser app to cut, name, clean, sort and convert audio clips to WAV for the Slanguage project.",
   "scripts": {
